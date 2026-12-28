@@ -1,0 +1,346 @@
+{
+  "schema": 1,
+  "models": [
+    {
+      "id": "parakeet-0.6b",
+      "revision": 1,
+      "name": "Parakeet 0.6B",
+      "author": "NVIDIA",
+      "job": "listen",
+      "languages": [
+        "en"
+      ],
+      "licence": "CC-BY-4.0",
+      "page": "https://github.com/uwuclxdy/voice-meowdels/blob/mommy/models/parakeet-0.6b.md",
+      "bytes": 338126551,
+      "engine": {
+        "name": "sherpa-onnx",
+        "min_version": "2.0.4",
+        "type": "nemo_transducer",
+        "files": {
+          "encoder": "encoder.onnx",
+          "decoder": "decoder.onnx",
+          "joiner": "joiner.onnx",
+          "tokens": "tokens.txt"
+        }
+      },
+      "files": [
+        {
+          "name": "encoder.onnx",
+          "bytes": 329101231,
+          "sha256": "0330ab7a8c1d770ef0f7b545ea51580902aa28d4689a61cfd822ea031c8b29aa",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/parakeet-0.6b-r1/encoder.onnx"
+        },
+        {
+          "name": "decoder.onnx",
+          "bytes": 7257753,
+          "sha256": "4d097bae3bac5c96018d5293ba39f1b657296102b142affda40378f38b020f41",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/parakeet-0.6b-r1/decoder.onnx"
+        },
+        {
+          "name": "joiner.onnx",
+          "bytes": 1739080,
+          "sha256": "77a29f3e5ac7d37074e0af465391b80f314015d5b97f0f90c6c7767f1d56f428",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/parakeet-0.6b-r1/joiner.onnx"
+        },
+        {
+          "name": "tokens.txt",
+          "bytes": 9384,
+          "sha256": "ec182b70dd42113aff6c5372c75cac58c952443eb22322f57bbd7f53977d497d",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/parakeet-0.6b-r1/tokens.txt"
+        },
+        {
+          "name": "LICENSE",
+          "bytes": 18657,
+          "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/parakeet-0.6b-r1/LICENSE"
+        },
+        {
+          "name": "NOTICE",
+          "bytes": 446,
+          "sha256": "307a56cdbb29904246471770f0e22bf4d4491789e66ce6c52613e738302fd957",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/parakeet-0.6b-r1/NOTICE"
+        }
+      ]
+    },
+    {
+      "id": "parakeet-110m",
+      "revision": 1,
+      "name": "Parakeet 110M",
+      "author": "NVIDIA",
+      "job": "listen",
+      "languages": [
+        "en"
+      ],
+      "licence": "CC-BY-4.0",
+      "page": "https://github.com/uwuclxdy/voice-meowdels/blob/mommy/models/parakeet-110m.md",
+      "bytes": 65892048,
+      "engine": {
+        "name": "sherpa-onnx",
+        "min_version": "2.0.4",
+        "type": "nemo_transducer",
+        "files": {
+          "encoder": "encoder.onnx",
+          "decoder": "decoder.onnx",
+          "joiner": "joiner.onnx",
+          "tokens": "tokens.txt"
+        }
+      },
+      "files": [
+        {
+          "name": "encoder.onnx",
+          "bytes": 60495711,
+          "sha256": "d28c446599fcd955d5f9365a29bf44c457af5c27399ffeeaaf869a8b5931c221",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/parakeet-110m-r1/encoder.onnx"
+        },
+        {
+          "name": "decoder.onnx",
+          "bytes": 3955863,
+          "sha256": "2c513b251f68dbb4fa13f62953fd4991975006915c800176ca43bd08854c5070",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/parakeet-110m-r1/decoder.onnx"
+        },
+        {
+          "name": "joiner.onnx",
+          "bytes": 1411400,
+          "sha256": "871d918cc2198616e7dd5d2b1faf5dc578477a10b78a1ac504543d34487fae9e",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/parakeet-110m-r1/joiner.onnx"
+        },
+        {
+          "name": "tokens.txt",
+          "bytes": 9953,
+          "sha256": "450e56bd2f036fe5b6aa821865838cc5aa9d8b0106134ce9a9ba0664abe6cd10",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/parakeet-110m-r1/tokens.txt"
+        },
+        {
+          "name": "LICENSE",
+          "bytes": 18657,
+          "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/parakeet-110m-r1/LICENSE"
+        },
+        {
+          "name": "NOTICE",
+          "bytes": 464,
+          "sha256": "d9ed353d2765e7690c0f365a01fdbc52328d191092a10ea90f77f870cdf3a5d2",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/parakeet-110m-r1/NOTICE"
+        }
+      ]
+    },
+    {
+      "id": "kokoro-82m",
+      "revision": 1,
+      "name": "Kokoro 82M",
+      "author": "hexgrad",
+      "job": "speak",
+      "languages": [
+        "en"
+      ],
+      "licence": "Apache-2.0",
+      "page": "https://github.com/uwuclxdy/voice-meowdels/blob/mommy/models/kokoro-82m.md",
+      "bytes": 92990979,
+      "sample_rate": 24000,
+      "voices": [
+        {
+          "id": 0,
+          "name": "af"
+        },
+        {
+          "id": 1,
+          "name": "af_bella"
+        },
+        {
+          "id": 2,
+          "name": "af_nicole"
+        },
+        {
+          "id": 3,
+          "name": "af_sarah"
+        },
+        {
+          "id": 4,
+          "name": "af_sky"
+        },
+        {
+          "id": 5,
+          "name": "am_adam"
+        },
+        {
+          "id": 6,
+          "name": "am_michael"
+        },
+        {
+          "id": 7,
+          "name": "bf_emma"
+        },
+        {
+          "id": 8,
+          "name": "bf_isabella"
+        },
+        {
+          "id": 9,
+          "name": "bm_george"
+        },
+        {
+          "id": 10,
+          "name": "bm_lewis"
+        }
+      ],
+      "engine": {
+        "name": "sherpa-onnx",
+        "min_version": "2.0.4",
+        "type": "kokoro",
+        "files": {
+          "model": "model.w8.onnx",
+          "voices": "voices.bin",
+          "tokens": "tokens.txt",
+          "lexicon": "lexicon.txt"
+        }
+      },
+      "files": [
+        {
+          "name": "model.w8.onnx",
+          "bytes": 83208649,
+          "sha256": "78a3b2911cec67bce1dbbf2b4b11f6c8314f9149c45c4552c4002bca3d89b29e",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/kokoro-82m-r1/model.w8.onnx"
+        },
+        {
+          "name": "voices.bin",
+          "bytes": 5755904,
+          "sha256": "a372c67b056ef0b695c375d39b99630d23fb07ad4c8d87aa32a19a62fca523ad",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/kokoro-82m-r1/voices.bin"
+        },
+        {
+          "name": "tokens.txt",
+          "bytes": 1078,
+          "sha256": "4f31c71282d14af4e926cd12462078fe9d20d00c589e63fe2750a8f56d6d7f7b",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/kokoro-82m-r1/tokens.txt"
+        },
+        {
+          "name": "lexicon.txt",
+          "bytes": 4011748,
+          "sha256": "893884583bf0ed8252a8b04d55ff833f8ed1dccfa472e29f399efe36a96d6551",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/kokoro-82m-r1/lexicon.txt"
+        },
+        {
+          "name": "LICENSE",
+          "bytes": 11358,
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/kokoro-82m-r1/LICENSE"
+        },
+        {
+          "name": "LICENSE-CMUDict",
+          "bytes": 1754,
+          "sha256": "bd4ce8e44170a5f9f481310ca85c51de3c4f851a65e679b40e603b143bd3542a",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/kokoro-82m-r1/LICENSE-CMUDict"
+        },
+        {
+          "name": "NOTICE",
+          "bytes": 488,
+          "sha256": "34b9d6b2fcbe3a45e1a8a9d055e66320eafe136fc3861e2cd6548e60e342e67e",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/kokoro-82m-r1/NOTICE"
+        }
+      ]
+    },
+    {
+      "id": "kokoro-82m-timed",
+      "revision": 1,
+      "name": "Kokoro 82M timed",
+      "author": "hexgrad",
+      "job": "speak",
+      "languages": [
+        "en"
+      ],
+      "licence": "Apache-2.0",
+      "page": "https://github.com/uwuclxdy/voice-meowdels/blob/mommy/models/kokoro-82m.md",
+      "bytes": 88977965,
+      "sample_rate": 24000,
+      "voices": [
+        {
+          "id": 0,
+          "name": "af"
+        },
+        {
+          "id": 1,
+          "name": "af_bella"
+        },
+        {
+          "id": 2,
+          "name": "af_nicole"
+        },
+        {
+          "id": 3,
+          "name": "af_sarah"
+        },
+        {
+          "id": 4,
+          "name": "af_sky"
+        },
+        {
+          "id": 5,
+          "name": "am_adam"
+        },
+        {
+          "id": 6,
+          "name": "am_michael"
+        },
+        {
+          "id": 7,
+          "name": "bf_emma"
+        },
+        {
+          "id": 8,
+          "name": "bf_isabella"
+        },
+        {
+          "id": 9,
+          "name": "bm_george"
+        },
+        {
+          "id": 10,
+          "name": "bm_lewis"
+        }
+      ],
+      "engine": {
+        "name": "sherpa-onnx",
+        "min_version": "2.0.3",
+        "type": "kokoro-timed",
+        "files": {
+          "model": "model.w8.onnx",
+          "voices": "voices.bin",
+          "tokens": "tokens.txt"
+        }
+      },
+      "files": [
+        {
+          "name": "model.w8.onnx",
+          "bytes": 83209226,
+          "sha256": "ac8d4858eb1dab504ecc73ac29d1a4d23d295b1be7331dd90b810f660fbae102",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/kokoro-82m-timed-r1/model.w8.onnx"
+        },
+        {
+          "name": "voices.bin",
+          "bytes": 5755904,
+          "sha256": "a372c67b056ef0b695c375d39b99630d23fb07ad4c8d87aa32a19a62fca523ad",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/kokoro-82m-timed-r1/voices.bin"
+        },
+        {
+          "name": "tokens.txt",
+          "bytes": 1078,
+          "sha256": "4f31c71282d14af4e926cd12462078fe9d20d00c589e63fe2750a8f56d6d7f7b",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/kokoro-82m-timed-r1/tokens.txt"
+        },
+        {
+          "name": "LICENSE",
+          "bytes": 11358,
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/kokoro-82m-timed-r1/LICENSE"
+        },
+        {
+          "name": "NOTICE",
+          "bytes": 399,
+          "sha256": "73c243f62f51836e35728c0260db8eae4218428e1a0129b92d254d6bf9e06354",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/kokoro-82m-timed-r1/NOTICE"
+        }
+      ]
+    }
+  ]
+}
