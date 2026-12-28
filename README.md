@@ -62,4 +62,6 @@ An `id` that left the list is never used again.
 
 ## Licence
 
-The tools are MIT. Each model keeps its own licence, which comes with its files: CC-BY-4.0 for Parakeet (NVIDIA), Apache-2.0 for Kokoro (hexgrad), BSD-2-Clause for the word list beside it (Carnegie Mellon University).
+The code is Copyright (c) 2026 cloudy, under the [AGPL-3.0](LICENSE): use it for anything, and publish the source of what you build with it, also when it only runs on your server.
+
+The models are not part of that. Each keeps its own licence, which comes with its files: CC-BY-4.0 for Parakeet (NVIDIA), Apache-2.0 for Kokoro (hexgrad), BSD-2-Clause for the word list beside it (Carnegie Mellon University).
