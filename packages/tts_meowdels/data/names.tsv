@@ -1,0 +1,615 @@
+# Hand-written readings, checked before every other source. One per line:
+#   word <TAB> reading
+# reading: ARPAbet phones with stress digits, or "= words" read as those words,
+# or "*" to say its letters. A word written in capitals matches capitals only.
+# Written by hand for this package; no entry is copied from a dictionary or tool.
+# After an edit, any digest that pins these files changes.
+#
+# products and projects
+clauth	K L AO1 TH
+xui	EH2 K S Y UW2 AY1
+sicnorp	S IH1 K N AO2 R P
+paclonk	P AE1 K L AO2 NG K
+cloudy	K L AW1 D IY0
+uwuclxdy	= oo woo cloudy
+kokoro	K OW1 K AO0 R OW2
+tailnet	T EY1 L N EH2 T
+tailscale	T EY1 L S K EY2 L
+misaki	M IH0 S AA1 K IY0
+anthropic	AE0 N TH R AA1 P IH0 K
+claude	K L AO1 D
+openai	= open a i
+codex	K OW1 D EH2 K S
+gemini	JH EH1 M AH0 N AY2
+deepseek	D IY1 P S IY2 K
+qwen	K W EH1 N
+ollama	OW0 L AA1 M AH0
+llama	L AA1 M AH0
+sonnet	S AA1 N AH0 T
+opus	OW1 P AH0 S
+haiku	HH AY1 K UW0
+# tools, systems, services
+kubectl	K Y UW1 B K AH0 N T R OW2 L
+kubernetes	K UW2 B ER0 N EH1 T IY0 Z
+k8s	K UW2 B ER0 N EH1 T IY0 Z
+kube	K Y UW1 B
+minikube	M IH1 N IY0 K Y UW2 B
+nginx	EH1 N JH AH0 N EH2 K S
+postgres	P OW1 S T G R EH2 S
+postgresql	= postgres q l
+mysql	= my s q l
+sqlite	EH2 S K Y UW2 L AY1 T
+redis	R EH1 D IH0 S
+mongodb	= mongo d b
+mongo	M AA1 NG G OW0
+grafana	G R AH0 F AA1 N AH0
+kafka	K AA1 F K AH0
+terraform	T EH1 R AH0 F AO2 R M
+ansible	AE1 N S AH0 B AH0 L
+debian	D EH1 B IY0 AH0 N
+ubuntu	UW0 B UH1 N T UW0
+fedora	F AH0 D AO1 R AH0
+linux	L IH1 N AH0 K S
+macos	= mac o s
+ios	= i o s
+iphone	AY1 F OW2 N
+github	G IH1 T HH AH2 B
+gitlab	G IH1 T L AE2 B
+gitignore	G IH1 T IH0 G N AO2 R
+git	G IH1 T
+npm	*
+pnpm	*
+npx	*
+bun	B AH1 N
+bunx	B AH1 N EH2 K S
+deno	D IY1 N OW0
+nodejs	= node j s
+node	N OW1 D
+webpack	W EH1 B P AE2 K
+vite	V IY1 T
+vitest	V IY1 T EH2 S T
+eslint	= e s lint
+tsconfig	= t s config
+tsc	*
+rustc	= rust c
+rustup	R AH1 S T AH2 P
+rustfmt	= rust format
+clippy	K L IH1 P IY0
+serde	S ER1 D IY0
+tokio	T OW1 K IY0 OW2
+ratatui	R AE1 T AH0 T UW2 IY0
+axum	AE1 K S AH0 M
+unittest	Y UW1 N AH0 T T EH2 S T
+pytest	P AY1 T EH2 S T
+numpy	N AH1 M P AY2
+scipy	S AY1 P AY2
+pytorch	P AY1 T AO2 R CH
+pypi	= pie p i
+pip	P IH1 P
+conda	K AA1 N D AH0
+venv	V IY1 EH2 N V
+django	JH AE1 NG G OW0
+flask	F L AE1 S K
+fastapi	= fast a p i
+gradle	G R EY1 D AH0 L
+gradlew	= gradle w
+kotlin	K AA1 T L IH0 N
+java	JH AA1 V AH0
+robolectric	R OW2 B OW0 L EH1 K T R IH0 K
+okhttp	= okay h t t p
+onnx	AA1 N IH0 K S
+onnxruntime	= onnx runtime
+pubspec	P AH1 B S P EH2 K
+riverpod	R IH1 V ER0 P AA2 D
+fvm	*
+dartdoc	D AA1 R T D AA2 K
+widget	W IH1 JH AH0 T
+playwright	P L EY1 R AY2 T
+tmux	T IY1 M AH2 K S
+zellij	Z EH1 L IH0 JH
+neovim	N IY1 OW0 V IH2 M
+vim	V IH1 M
+vscode	= v s code
+emacs	IY1 M AE2 K S
+systemd	= system d
+systemctl	= system control
+journalctl	= journal control
+sysctl	= sis control
+sis	S IH1 S
+dockerfile	D AA1 K ER0 F AY2 L
+makefile	M EY1 K F AY2 L
+ripgrep	R IH1 P G R EH2 P
+grep	G R EH1 P
+rg	*
+sed	S EH1 D
+awk	AO1 K
+sudo	S UW1 D UW0
+chmod	CH EY1 N JH M OW2 D
+chown	CH EY1 N JH OW2 N
+mkdir	M EY1 K D IH2 R
+rmdir	R IH0 M UW1 V D IH2 R
+cd	*
+ls	*
+rsync	AA1 R S IH2 NG K
+wget	= w get
+curl	K ER1 L
+ssh	*
+sshd	*
+adb	*
+avd	*
+apk	*
+aur	*
+pkgbuild	= package build
+pacman	P AE1 K M AE2 N
+homebrew	HH OW1 M B R UW2
+wayland	W EY1 L AH0 N D
+hyprland	HH AY1 P ER0 L AE2 N D
+waydroid	W EY1 D R OY2 D
+wireguard	W AY1 ER0 G AA2 R D
+cloudflare	K L AW1 D F L EH2 R
+cloudflared	K L AW1 D F L EH2 R D IY2
+vercel	V ER0 S EH1 L
+netlify	N EH1 T L AH0 F AY2
+firebase	F AY1 ER0 B EY2 S
+supabase	S UW1 P AH0 B EY2 S
+figma	F IH1 G M AH0
+jira	JH IH1 R AH0
+discord	D IH1 S K AO2 R D
+reddit	R EH1 D IH0 T
+youtube	Y UW1 T UW2 B
+tiktok	T IH1 K T AA2 K
+octocov	AA1 K T OW0 K AH2 V
+dependabot	D IH0 P EH1 N D AH0 B AA2 T
+huggingface	= hugging face
+fido	F AY1 D OW0
+yubikey	Y UW1 B IH0 K IY2
+bluetooth	B L UW1 T UW2 TH
+wifi	W AY1 F AY2
+# words developers say
+repo	R IY1 P OW0
+auth	AO1 TH
+oauth	OW1 AO2 TH
+authn	= auth n
+authz	= auth z
+config	K AA1 N F IH0 G
+conf	K AA1 N F
+async	EY1 S IH2 NG K
+await	AH0 W EY1 T
+sync	S IH1 NG K
+mutex	M Y UW1 T EH2 K S
+enum	IY1 N AH0 M
+tuple	T AH1 P AH0 L
+struct	S T R AH1 K T
+impl	IH1 M P AH0 L
+bool	B UW1 L
+boolean	B UW1 L IY0 AH0 N
+int	IH1 N T
+uint	Y UW1 IH2 N T
+char	CH AA1 R
+str	S T ER1
+param	P AH0 R AE1 M
+params	P AH0 R AE1 M Z
+arg	AA1 R G
+args	AA1 R G Z
+argv	AA1 R G V IY2
+env	EH1 N V
+envs	EH1 N V Z
+dotenv	D AA1 T EH2 N V
+dir	D IH1 R
+dirs	D IH1 R Z
+tmp	T EH1 M P
+temp	T EH1 M P
+src	S AO1 R S
+lib	L IH1 B
+libs	L IH1 B Z
+bin	B IH1 N
+etc	EH1 T S IY0
+usr	= user
+var	V AA1 R
+cfg	= config
+pkg	= package
+cmd	= command
+ctx	= context
+msg	= message
+req	= request
+res	= response
+err	EH1 R
+fn	= function
+idx	= index
+init	IH0 N IH1 T
+deinit	D IY2 IH0 N IH1 T
+stdin	= standard in
+stdout	= standard out
+stderr	= standard error
+stdlib	= standard lib
+stdio	= standard i o
+localhost	L OW1 K AH0 L HH OW2 S T
+hostname	HH OW1 S T N EY2 M
+username	Y UW1 Z ER0 N EY2 M
+regex	R EH1 JH EH2 K S
+regexes	R EH1 JH EH2 K S AH0 Z
+regexp	R EH1 JH EH2 K S P
+cron	K R AA1 N
+crontab	K R AA1 N T AE2 B
+daemon	D IY1 M AH0 N
+cache	K AE1 SH
+cached	K AE1 SH T
+caches	K AE1 SH AH0 Z
+caching	K AE1 SH IH0 NG
+queue	K Y UW1
+queued	K Y UW1 D
+queues	K Y UW1 Z
+enqueue	EH0 N K Y UW1
+dequeue	D IY0 K Y UW1
+linter	L IH1 N T ER0
+lint	L IH1 N T
+linting	L IH1 N T IH0 NG
+debug	D IY0 B AH1 G
+changelog	CH EY1 N JH L AO2 G
+readme	R IY1 D M IY2
+todo	T UW1 D UW2
+todos	T UW1 D UW2 Z
+frontend	F R AH1 N T EH2 N D
+backend	B AE1 K EH2 N D
+frontmatter	F R AH1 N T M AE2 T ER0
+middleware	M IH1 D AH0 L W EH2 R
+webhook	W EH1 B HH UH2 K
+websocket	W EH1 B S AA2 K AH0 T
+worktree	W ER1 K T R IY2
+submodule	S AH1 B M AA2 JH UW0 L
+subagent	S AH1 B EY2 JH AH0 N T
+subagents	S AH1 B EY2 JH AH0 N T S
+codebase	K OW1 D B EY2 S
+codegen	K OW1 D JH EH2 N
+boilerplate	B OY1 L ER0 P L EY2 T
+idempotent	AY2 D AH0 M P OW1 T AH0 N T
+monorepo	M AA1 N OW0 R IY2 P OW0
+namespace	N EY1 M S P EY2 S
+runtime	R AH1 N T AY2 M
+timestamp	T AY1 M S T AE2 M P
+tokenizer	T OW1 K AH0 N AY2 Z ER0
+tokenize	T OW1 K AH0 N AY2 Z
+plaintext	P L EY1 N T EH2 K S T
+semver	S EH1 M V ER2
+shellcheck	SH EH1 L CH EH2 K
+symlink	S IH1 M L IH2 NG K
+symlinks	S IH1 M L IH2 NG K S
+hotfix	HH AA1 T F IH2 K S
+prod	P R AA1 D
+dev	D EH1 V
+devs	D EH1 V Z
+ops	AA1 P S
+devops	D EH2 V AA1 P S
+app	AE1 P
+apps	AE1 P S
+wav	W EY1 V
+gif	G IH1 F
+png	*
+jpeg	JH EY1 P EH2 G
+jpg	JH EY1 P EH2 G
+svg	*
+pdf	*
+html	*
+css	*
+js	*
+ts	*
+tsx	*
+jsx	*
+md	*
+rs	*
+sh	*
+py	P AY1
+rb	*
+yml	Y AE1 M AH0 L
+yaml	Y AE1 M AH0 L
+toml	T AA1 M AH0 L
+json	JH EY1 S AA2 N
+jsonl	JH EY1 S AA2 N EH2 L
+jsonc	JH EY1 S AA2 N S IY2
+csv	*
+tsv	*
+xml	*
+sql	S IY1 K W AH0 L
+gui	G UW1 IY0
+cli	*
+api	*
+apis	EY2 P IY2 AY1 Z
+url	*
+uuid	= u u i d
+uid	*
+pid	*
+ok	OW2 K EY1
+okay	OW2 K EY1
+ui	*
+ux	*
+db	*
+id	*
+ids	AY2 D IY1 Z
+eof	*
+wasm	W AA1 Z AH0 M
+ascii	AE1 S K IY0
+utf	*
+utc	*
+posix	P AA1 Z IH0 K S
+unix	Y UW1 N IH0 K S
+grpc	= g r p c
+crud	K R AH1 D
+cors	K AO1 R Z
+csrf	= c surf
+xss	*
+jwt	*
+tls	*
+https	*
+http	*
+tcp	*
+udp	*
+dns	*
+vpn	*
+cdn	*
+vps	*
+gpu	*
+cpu	*
+ram	R AE1 M
+rom	R AA1 M
+ssd	*
+usb	*
+nvme	= n v m e
+llm	*
+llms	EH2 L EH2 L EH1 M Z
+mcp	*
+acp	*
+sdk	*
+jdk	*
+jvm	*
+ndk	*
+ide	*
+stt	*
+tts	*
+g2p	= g to p
+ffi	*
+gc	*
+oom	*
+wip	*
+lgtm	*
+tldr	= t l d r
+eta	= e t a
+faq	*
+asap	EY1 S AE2 P
+repl	R EH1 P AH0 L
+saas	S AE1 S
+sigterm	S IH1 G T ER2 M
+sigkill	S IH1 G K IH2 L
+sigint	S IH1 G IH2 N T
+segfault	S EH1 G F AO2 L T
+errno	EH1 R N OW2
+eacces	= e access
+enoent	= e no entry
+nonce	N AA1 N S
+hmac	EY1 CH M AE2 K
+sha	SH AA1
+shas	SH AA1 Z
+nan	N AE1 N
+nil	N IH1 L
+null	N AH1 L
+void	V OY1 D
+vec	V EH1 K
+goto	G OW1 T UW2
+println	= print line
+printf	= print f
+mdns	= m d n s
+vs	V ER1 S AH0 S
+eg	= for example
+ie	= that is
+aka	*
+emoji	IH0 M OW1 JH IY0
+favicon	F AE1 V AY2 K AA2 N
+wsl	*
+kde	*
+gtk	*
+qemu	K Y UW1 EH2 M Y UW0
+lfs	*
+gpg	*
+gnu	G N UW1
+gpl	*
+mit	*
+cmudict	= c m u dict
+dict	D IH1 K T
+arpabet	AA1 R P AH0 B EH2 T
+espeak	IY1 S P IY2 K
+lexicon	L EH1 K S AH0 K AA2 N
+grapheme	G R AE1 F IY2 M
+phoneme	F OW1 N IY2 M
+crashloopbackoff	= crash loop back off
+backoff	B AE1 K AO2 F
+rebase	R IY0 B EY1 S
+rebased	R IY0 B EY1 S T
+rebasing	R IY0 B EY1 S IH0 NG
+gnome	N OW1 M
+jq	*
+fzf	*
+oo	UW1
+woo	W UW1
+# words found in developer docs
+kotlinx	= kotlin x
+inode	AY1 N OW2 D
+ref	R EH1 F
+refs	R EH1 F S
+reflog	R EH1 F L AO2 G
+refactor	R IY0 F AE1 K T ER0
+deprecate	D EH1 P R AH0 K EY2 T
+deprecated	D EH1 P R AH0 K EY2 T IH0 D
+concurrency	K AH0 N K ER1 AH0 N S IY0
+strace	EH1 S T R EY2 S
+environ	EH0 N V AY1 R AH0 N
+reqwest	R EH1 K W EH2 S T
+callee	K AO2 L IY1
+caller	K AO1 L ER0
+fuser	EH1 F Y UW2 Z ER0
+attribute	AE1 T R IH0 B Y UW2 T
+attributed	AH0 T R IH1 B Y UW2 T IH0 D
+attributable	AH0 T R IH1 B Y UW2 T AH0 B AH0 L
+interpolate	IH0 N T ER1 P AH0 L EY2 T
+interpolated	IH0 N T ER1 P AH0 L EY2 T IH0 D
+litellm	= lite l l m
+txt	= text
+std	= standard
+fmt	= format
+cmp	= compare
+iso	AY1 S OW0
+ctrl	= control
+const	K AA1 N S T
+consts	K AA1 N S T S
+attr	AE1 T ER0
+attrs	AE1 T ER0 Z
+zsh	= z shell
+tmpfs	= temp f s
+pkce	P IH1 K S IY0
+nul	N AH1 L
+proj	P R AA1 JH
+img	= image
+gzip	JH IY1 Z IH2 P
+btw	= by the way
+href	= h ref
+ngrok	EH1 N G R AA2 K
+groq	G R AA1 K
+grok	G R AA1 K
+secs	S EH1 K S
+esc	= escape
+seq	S IY1 K
+diff	D IH1 F
+diffs	D IH1 F S
+nextest	N EH1 K S T EH2 S T
+alibaba	AA2 L IY0 B AA1 B AH0
+usize	Y UW1 S AY2 Z
+tok	T AA1 K
+perms	P ER1 M Z
+perm	P ER1 M
+ext	EH1 K S T
+col	K AA1 L
+cols	K AA1 L Z
+num	N AH1 M
+resp	R EH1 S P
+dedup	D IY1 D UW2 P
+dedupe	D IY1 D UW2 P
+cred	K R EH1 D
+creds	K R EH1 D Z
+cont	K AA1 N T
+otel	OW1 T EH2 L
+misc	M IH1 S K
+vocab	V OW1 K AE2 B
+priv	P R IH1 V
+perf	P ER1 F
+syscall	S IH1 S K AO2 L
+syslog	S IH1 S L AO2 G
+syscalls	S IH1 S K AO2 L Z
+iterator	IH1 T ER0 EY2 T ER0
+iterate	IH1 T ER0 EY2 T
+noop	N OW1 AA2 P
+stat	S T AE1 T
+kib	= kibibytes
+mib	= mebibytes
+synth	S IH1 N TH
+noqa	= no q a
+abi	*
+iana	*
+xai	= x a i
+aot	*
+sig	S IH1 G
+pred	P R EH1 D
+cond	K AA1 N D
+plist	P IY1 L IH2 S T
+cacert	= c a cert
+cert	S ER1 T
+certs	S ER1 T S
+utoipa	Y UW0 T OW1 P AH0
+clawd	K L AO1 D
+minimax	M IH1 N IY0 M AE2 K S
+zhipu	JH IH1 P UW2
+moonshot	M UW1 N SH AA2 T
+omelette	AA1 M L AH0 T
+glyph	G L IH1 F
+glyphs	G L IH1 F S
+bidi	B AY1 D AY2
+tui	T UW1 IY0
+tuis	T UW1 IY0 Z
+datetime	D EY1 T T AY2 M
+uri	*
+utimes	= u times
+undoes	AH0 N D AH1 Z
+subsume	S AH0 B S UW1 M
+subsumed	S AH0 B S UW1 M D
+sigsegv	S IH1 G S EH2 G V IY2
+sigabrt	= sig abort
+kibibytes	K IH1 B IY0 B AY2 T S
+mebibytes	M EH1 B IY0 B AY2 T S
+gibibytes	G IH1 B IY0 B AY2 T S
+gen	JH EH1 N
+doc	D AA1 K
+docs	D AA1 K S
+proc	P R AA1 K
+sys	S IH1 S
+deref	D IY2 R EH1 F
+sched	S K EH1 JH
+notif	N OW1 T IH2 F
+notifs	N OW1 T IH2 F S
+buf	B AH1 F
+enc	EH1 NG K
+ulimit	= u limit
+umask	Y UW1 M AE2 S K
+dont	= don't
+pycache	= pie cache
+xor	EH1 K S AO2 R
+hipaa	HH IH1 P AH0
+guid	G UW1 IH0 D
+mins	M IH1 N Z
+idempotency	AY2 D AH0 M P OW1 T AH0 N S IY0
+asciinema	AE1 S K IY0 N EH2 M AH0
+cov	K AH1 V
+arith	EH1 R IH0 TH
+mul	M AH1 L
+conc	K AA1 NG K
+javac	= java c
+konsole	K AA1 N S OW2 L
+xfs	*
+# CMUDict readings a listener trips over
+thirty	TH ER1 T IY0
+# capitals with a reading of their own
+US	*
+IT	*
+CI	*
+PR	*
+QA	*
+OS	*
+AI	*
+AM	*
+PM	*
+IP	*
+IO	*
+ID	*
+REST	R EH1 S T
+OK	OW2 K EY1
+HEAD	HH EH1 D
+LOC	= lines of code
+# added after the agent words were scored
+addr	= address
+addrs	= addresses
+coord	= coordinate
+coords	= coordinates
+ctl	= control
+delimit	D IH0 L IH1 M IH0 T
+diag	D AY1 AE0 G
+errln	= error line
+incl	= including
+inotify	= i notify
+junit	= j unit
+macmini	= mac mini
+orig	= original
+pgdn	= page down
+pgup	= page up
+resend	R IY0 S EH1 N D
+rustls	= rust t l s
+sighup	S IH1 G HH AH2 P
+ssl	*
+util	Y UW1 T IH0 L
+utils	Y UW1 T IH0 L Z
+# own names go below this line

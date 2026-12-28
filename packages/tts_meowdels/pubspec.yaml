@@ -1,0 +1,14 @@
+name: tts_meowdels
+description: Text to speech with Kokoro on sherpa-onnx, with word times and loudness.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.13.0
+
+dependencies:
+  sherpa_onnx: ^2.0.3
+
+dev_dependencies:
+  test: ^1.31.1
+  very_good_analysis: ^11.0.0

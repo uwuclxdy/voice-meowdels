@@ -1,0 +1,8 @@
+The build is green and the release is ready. I need you to pick between the two settings layouts before I continue.
+Tests failed on the second run, so I stopped, and I kept the logs for you. The error is in server/src/missed.ts, line 42.
+Your deploy finished eleven minutes ago. Everything looks healthy, but one check is slower than yesterday.
+I have a question about the database: should old rows be deleted after thirty days, or kept forever?
+I read the README and the TODO, and I need a decision: keep SQLite, or move to Postgres?
+Disk usage on the build box is at 97%, so I paused the job. Can I delete the old worktrees?
+The Android build is blocked: Gradle wants JDK 25, but JAVA_HOME points at a JRE.
+systemd restarted the MCP server twice. The journal says the websocket closed with code 1006.

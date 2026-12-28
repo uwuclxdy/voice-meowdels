@@ -1,0 +1,7 @@
+# Dart and Flutter
+.dart_tool/
+build/
+/coverage/
+
+# A package that is not published to pub keeps no lockfile.
+/pubspec.lock

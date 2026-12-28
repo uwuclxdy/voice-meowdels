@@ -1,0 +1,5 @@
+# The build checks these files by their sha256, so no checkout may change a line end.
+data/** -text
+data/*.bin binary
+# Other projects' word lists, 236,604 lines that nobody edits here.
+tool/sources/** -text -diff

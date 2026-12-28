@@ -1,0 +1,3 @@
+# For train.py and export.py alone; every other script needs only Python 3.10+.
+numpy>=2.5
+torch>=2.15

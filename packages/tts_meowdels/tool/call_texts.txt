@@ -1,0 +1,20 @@
+acme-cli is done. build_runner passed, but design_kit needs you.
+kubectl says the pod is in CrashLoopBackOff, check /etc/nginx/nginx.conf.
+PR #148 is green and ready to merge. CI passed on commit 3114fda.
+I read the README and the TODO, and I need a decision: keep SQLite, or move to Postgres?
+The deploy of acme v0.6.8 failed at 14:32 with exit code 137.
+148 tests passed and 2 failed, both in kokoro_test.dart. Should I skip them or fix them first?
+Disk usage on the build box is at 97%, so I paused the job. Can I delete the old worktrees?
+I rebased the branch and hit a conflict in pubspec.yaml. Which version of riverpod do you want?
+The OAuth token expired. Please log in again, then I will restart the daemon.
+The migration finished in 12 minutes. 3,482 rows moved, 0 lost.
+I found a secret in the git history. Do you want me to rotate the API key now?
+The Android build is blocked: Gradle wants JDK 25, but JAVA_HOME points at a JRE.
+Your phone dropped off the tailnet. Reconnect Tailscale and I will retry the install over adb.
+systemd restarted the MCP server twice. The journal says the websocket closed with code 1006.
+The reviewer marked one blocker: setUserId() never checks for null. I have a fix, can I push it?
+Release notes for 2.1.0 are drafted. They go live at 5pm unless you object.
+I need the sudo password to update pacman, or you can run it yourself.
+The sicnorp window opens close to the edge of the screen. Should it open in the center?
+Nginx returns a 502 on localhost:8080. The backend never bound to the port, so I'm checking the Dockerfile.
+All the work is done: tests, docs and changelog. I'm waiting for you before I tag the release.

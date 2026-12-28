@@ -1,0 +1,9 @@
+# Strict analyzer config — pair with `dart pub add --dev very_good_analysis`.
+# very_good_analysis already enables strict-casts / strict-raw-types / strict-inference.
+include: package:very_good_analysis/analysis_options.yaml
+
+linter:
+  rules:
+    # Comments explain WHY, and a forced `///` on every public member mostly
+    # restates WHAT.
+    public_member_api_docs: false

@@ -40,6 +40,25 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # Its own job: the package needs the Flutter SDK's dart, not just Dart.
+  tts:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/tts_meowdels
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: 3.47.0
+          cache: true
+      - run: dart pub get
+      - run: dart format --output none --set-exit-if-changed .
+      - run: dart analyze --fatal-infos
+      - run: dart test
+
   # Alone with the write token: no code of the repo runs here. The report goes to
   # the branch `coverage`, which has to exist.
   coverage:

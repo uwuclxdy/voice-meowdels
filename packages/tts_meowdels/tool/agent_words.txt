@@ -1,0 +1,324 @@
+# What a developer says for each word: the most frequent words of developer
+# docs that CMUDict lacks, the readings written before any system's were seen.
+# Alternatives split by ";". A lower-case token is read from CMUDict (any of its
+# readings), a capital is a letter's name, "/.../" holds ARPAbet (AX is any
+# reduced vowel).
+tui | /T UW IY/ ; T U I
+codex | /K OW D EH K S/
+mcp | M C P
+runtime | run time
+mnt | mount ; M N T
+env | /EH N V/
+keychain | key chain
+uwuclxdy | /UW W UW/ cloudy
+nginx | /EH N JH AH N EH K S/
+worktree | work tree
+scoped | /S K OW P T/
+tmp | temp ; T M P
+anthropic | /AE N TH R AA P IH K/
+symlink | /S IH M/ link
+cld | C L D ; cloud ; claude
+handoff | hand off
+Kokoro | /K OW K AO R OW/ ; /K OW K OW R OW/
+modals | /M OW D AX L Z/
+bool | /B UW L/
+impl | /IH M P AX L/
+proc | /P R AA K/
+macos | mac O S
+serde | /S ER D IY/ ; /S ER D EY/
+invariants | /IH N V EH R IY AX N T S/
+logins | log /IH N Z/
+stdin | standard in ; S T D in
+testutil | test /Y UW T IH L/ ; test /Y UW T AX L/
+pct | percent ; P C T
+uuid | U U I D
+dirs | /D IH R Z/ ; /D ER Z/ ; directories
+mut | /M Y UW T/ ; /M AH T/
+TTL | T T L
+stdout | standard out ; S T D out
+tls | T L S
+resolver | /R IY Z AA L V ER/
+subprocess | sub process
+unpinned | un pinned
+const | /K AA N S T/
+teardown | /T EH R/ down
+unmeasured | un measured
+args | /AA R G Z/
+deepseek | deep seek
+orch | /AO R K/ ; /AO R CH/
+rebase | /R IY/ base
+metadata | /M EH T AX/ data
+updater | update /ER/
+heredoc | here /D AA K/
+argv | /AA R G/ V
+unparseable | un /P AA R S AX B AX L/
+preflight | /P R IY/ flight
+exe | E X E ; /EH K S IY/ ; /EH K S/
+SDK | S D K
+unmerged | un merged
+unrun | un run
+loopback | loop back
+UTC | U T C
+SIGKILL | /S IH G/ kill
+fns | functions ; F N S
+SIGHUP | /S IH G HH AH P/
+kubectl | /K Y UW B K AX N T R OW L/
+var | /V AA R/ ; /V EH R/
+appends | append /Z/
+XDG | X D G
+openssl | open S S L
+rebind | /R IY/ bind
+sed | /S EH D/
+fetcher | fetch /ER/
+FIFO | /F AY F OW/ ; /F IY F OW/
+recv | receive ; R E C V
+awk | /AO K/
+Stdio | standard I O ; S T D I O
+delimiter | /D IH L IH M IH T ER/
+ureq | U /R EH K/ ; U request
+zcode | Z code
+relinks | /R IY/ links
+usr | user ; U S R
+kotlin | /K AA T L IH N/ ; /K OW T L IH N/
+sess | /S EH S/ ; session
+SIGSTOP | /S IH G/ stop
+Tcp | T C P
+filesystem | file system
+rustc | rust C
+EOF | E O F
+grep | /G R EH P/
+tmux | T /M AH K S/
+arg | /AA R G/
+literals | /L IH T ER AX L Z/
+coord | /K OW AO R D/ ; /K OW ER D/ ; coordinate
+outranks | out ranks
+keyguard | key guard
+pids | P I /D IY Z/ ; /P IH D Z/
+DIAG | /D AY AE G/
+standdown | stand down
+unanchored | un anchored
+mdat | M /D AE T/ ; M D A T
+zai | Z A I ; /Z AY/
+unlocks | un locks
+tsv | T S V
+gradlew | /G R EY D AX L/ W
+JVM | J V M
+chars | /K EH R Z/ ; /CH AA R Z/
+incl | include ; including ; inclusive
+sys | /S IH S/
+TTY | T T Y
+reworded | /R IY/ worded ; /R IY W ER D AX D/
+eta | E T A ; /EY T AX/
+reauth | /R IY AO TH/
+UTF | U T F
+installable | install /AX B AX L/
+DND | D N D
+glm | G L M
+timeouts | time outs
+unpriced | un priced
+recompute | /R IY/ compute
+ssh | S S H
+memoized | /M EH M OW AY Z D/ ; /M EH M AX W AY Z D/
+SSL | S S L
+regressed | /R IY G R EH S T/
+reexec | /R IY IH G Z EH K/ ; /R IY EH G Z EH K/ ; /R IY EH K S EH K/
+uncapped | un capped
+rebased | /R IY/ based
+onnx | /AA N IH K S/ ; /OW N IH K S/ ; O N N X
+ratatui | /R AE T AX T UW IY/ ; /R AA T AX T UW IY/
+refetch | /R IY/ fetch
+IPC | I P C
+prev | /P R IY V/ ; /P R EH V/ ; previous
+staleness | stale /N AX S/
+util | /Y UW T IH L/ ; /Y UW T AX L/
+restamp | /R IY/ stamp
+creds | /K R EH D Z/
+jsonsync | /JH EY S AA N/ sync ; /JH EY S AX N/ sync
+reuses | /R IY Y UW Z AX Z/
+sherpa | /SH ER P AX/
+pkill | P kill
+FAQ | F A Q ; /F AE K/
+infos | info /Z/
+deps | /D EH P S/
+addr | address ; /AE D ER/ ; A D D R
+yaml | /Y AE M AX L/
+timings | timing /Z/
+rustfmt | rust format ; rust F M T
+killall | kill all
+qwen | /K W EH N/
+rmcp | R M C P
+libc | /L IH B/ C
+RFC | R F C
+ungated | un gated
+rel | /R EH L/
+iter | /IH T ER/ ; /AY T ER/
+rescan | /R IY/ scan
+daemonless | /D IY M AX N L AX S/
+req | /R EH K/ ; request
+openrouter | open router
+anim | /AE N IH M/ ; animation
+limiter | limit /ER/
+errln | /EH R/ line ; error line ; /EH R/ L N ; error L N
+openai | open A I
+republishes | /R IY/ publishes
+unstaged | un staged
+mtimes | M times
+openapi | open A P I
+newline | new line
+chmod | /CH M AA D/ ; C H /M AA D/ ; change /M AA D/ ; /CH OW M AA D/ ; change mode
+mockup | mock up
+sicnorp | /S IH K N AO R P/
+matcher | match /ER/
+answerer | answer /ER/
+pricelog | price log
+undrained | un drained
+nocapture | no capture
+ctx | context ; C T X
+SIGQUIT | /S IH G/ quit
+CLA | C L A
+backgrounded | background /AX D/
+yml | /Y AE M AX L/ ; Y M L
+tailnet | tail net
+serializing | /S IH R IY AX L AY Z IH NG/
+Xhg | X H G
+editable | /EH D IH T AX B AX L/
+OOM | O O M
+kimi | /K IY M IY/ ; /K IH M IY/
+debuginfo | /D IY B AH G/ info
+dst | D S T ; destination
+agentgear | agent gear
+SIGTTIN | /S IH G/ T T in ; /S IH G/ T T I N
+lockfile | lock file
+POSIX | /P AA Z IH K S/
+jbr | J B R
+rotatable | /R OW T EY T AX B AX L/
+ACL | A C L
+rustix | /R AH S T IH K S/
+xterm | X term
+avg | average ; A V G
+pairless | pair /L AX S/
+pgup | page up ; P G up
+dur | /D ER/ ; /D UH R/ ; duration
+CNY | C N Y
+overage | /OW V ER IH JH/
+superset | super set
+exp | /EH K S P/ ; E X P
+SIGUSR | /S IH G/ user ; /S IH G/ U S R
+scrollbar | scroll bar
+entrypoint | entry point
+Dmaven | D /M EY V AX N/
+paclonk | /P AE K L AA NG K/
+explainer | explain /ER/
+refreshless | refresh /L AX S/
+defs | /D EH F S/
+structs | /S T R AH K T S/
+winlint | win lint
+RPC | R P C
+rehome | /R IY/ home
+SVC | S V C
+prefs | /P R EH F S/
+Formatted | /F AO R M AE T AX D/
+repoints | /R IY/ points
+positional | /P AX Z IH SH AX N AX L/
+pgrep | P /G R EH P/
+serialization | /S IH R IY AX L AX Z EY SH AX N/ ; /S IH R IY AX L AY Z EY SH AX N/
+unowned | un owned
+macmini | mac mini
+fsync | F sync
+unplaceable | un place /AX B AX L/
+debounce | /D IY/ bounce
+linter | /L IH N T ER/
+changelog | change log
+CET | C E T
+logcat | log cat
+realpath | real path
+appending | append /IH NG/
+PWA | P W A
+timestamps | time stamps
+lints | lint /S/
+orig | /AO R IH JH/ ; original
+unreviewed | un reviewed
+atomically | atomic /L IY/
+keyring | key ring
+writable | /R AY T AX B AX L/
+unshare | un share
+repointed | /R IY/ pointed
+versioned | /V ER ZH AX N D/
+prefixed | /P R IY F IH K S T/
+reanchor | /R IY/ anchor
+unanchor | un anchor
+cmdline | command line ; C M D line
+propagates | /P R AA P AX G EY T S/
+refs | /R EH F S/
+unlinks | un links
+pidinfo | P I D info ; /P IH D/ info
+basename | base name
+deserialize | /D IY S IH R IY AX L AY Z/
+heatmap | heat map
+gotchas | /G AA CH AX Z/
+identically | /AY D EH N T IH K L IY/
+lossy | /L AO S IY/
+conjunct | /K AA N JH AH NG K T/ ; /K AX N JH AH NG K T/
+canonicalize | /K AX N AA N IH K AX L AY Z/
+localhost | local host
+lstart | L start
+inotify | I notify
+certs | /S ER T S/
+Procs | /P R AA K S/
+RUSTSEC | rust /S EH K/
+EACCES | E access
+shims | /SH IH M Z/
+recents | recent /S/
+npm | N P M
+rustls | rust T L S
+internals | internal /Z/
+msvc | M S V C
+backticks | back ticks
+rebaseline | /R IY/ base line
+nohup | no /HH AH P/
+redirects | /R IY D ER EH K T S/ ; /R IY D AY R EH K T S/
+resends | /R IY/ sends
+bailian | /B AY L Y AA N/ ; /B AY L IY AA N/ ; /B EY L IY AX N/
+JWT | J W T ; /JH AA T/
+chrono | /K R AA N OW/ ; /K R OW N OW/
+printf | print F
+anthropics | /AE N TH R AA P IH K S/
+sidecars | side cars
+unnumbered | un numbered
+params | /P AX R AE M Z/ ; /P EH R AX M Z/
+reorders | /R IY/ orders
+requeue | /R IY/ queue
+iff | /IH F/ ; if and only if
+kts | K T S
+minisign | mini sign
+precheck | /P R IY/ check
+shortstat | short /S T AE T/
+webui | web U I
+compat | /K AX M P AE T/ ; /K AA M P AE T/
+unmeasurable | un /M EH ZH ER AX B AX L/
+NFS | N F S
+settable | /S EH T AX B AX L/
+keypress | key press
+xhigh | X high ; extra high
+unregister | un register
+testkit | test kit
+TBD | T B D
+collectable | collect /AX B AX L/
+discriminator | /D IH S K R IH M AX N EY T ER/
+asctime | /AE S K/ time ; A S C time
+journalctl | journal control ; journal C T L
+bunfig | /B AH N F IH G/
+junit | J unit
+unstamped | un stamped
+dashscope | dash scope
+flavour | flavor
+gethostuuid | get host U U I D
+unlistable | un list /AX B AX L/
+tokened | token /D/
+captcha | /K AE P CH AX/
+pessoal | /P EH S OW AA L/ ; /P EH S W AA L/
+modelled | model /D/
+unauthenticated | un /AO TH EH N T IH K EY T AX D/
+subcommands | sub commands
+LLM | L L M
+recordless | /R EH K ER D L AX S/
