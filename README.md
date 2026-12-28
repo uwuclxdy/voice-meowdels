@@ -4,11 +4,13 @@
 
 Shrunk versions of open models, measured against the files they replace, with one list an app can read to offer them for download.
 
-| model | does | download | |
+| model | does | original | shrunk |
 |---|---|---|---|
-| [Parakeet 0.6B](models/parakeet-0.6b.md) | speech to text, accurate | 338 MB | half the size of sherpa-onnx's 8-bit file, no measurable loss |
-| [Parakeet 110M](models/parakeet-110m.md) | speech to text, fast | 66 MB | half the size of sherpa-onnx's 8-bit file, no measurable loss |
-| [Kokoro 82M](models/kokoro-82m.md) | text to speech, 11 voices | 93 MB | closer to the full model than sherpa-onnx's 8-bit file, and smaller |
+| [Parakeet 0.6B](models/parakeet-0.6b.md) | speech to text, accurate | 2513 MB | 338 MB |
+| [Parakeet 110M](models/parakeet-110m.md) | speech to text, fast | 477 MB | 66 MB |
+| [Kokoro 82M](models/kokoro-82m.md) | text to speech, 11 voices | 351 MB | 93 MB |
+
+They are as good as their originals: on the same recordings, both Parakeets get as many words wrong, within chance, and Kokoro's sound stays within 0.21 dB. sherpa-onnx's own 8-bit files are larger: twice the size for both Parakeets, and Kokoro's sounds less like the original.
 
 All of them speak English only.
 
