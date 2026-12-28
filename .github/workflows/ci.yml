@@ -1,0 +1,71 @@
+name: ci
+
+on:
+  push:
+    branches: [mommy]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# An unfrozen `uv run` can rewrite uv.lock, and other versions write other model bytes.
+env:
+  UV_FROZEN: "1"
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Exact: setup-uv has no floating major past v7.
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: uv run ruff check
+      - run: uv run ruff format --check
+      - name: test (coverage)
+        run: uv run pytest -q --cov --cov-report=lcov:lcov.info
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lcov
+          path: lcov.info
+          if-no-files-found: error
+          retention-days: 7
+
+  # Alone with the write token: no code of the repo runs here. The report goes to
+  # the branch `coverage`, which has to exist.
+  coverage:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lcov
+      - name: run octocov
+        env:
+          BIN_VERSION: v0.79.0
+          BIN_SHA256: e38214079faf1f39d8ba625f4f31b0fb253fffa537d6db21a0e8b64938e3adc5
+          OCTOCOV_GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl --retry 3 --fail --location --silent --show-error \
+            --output octocov.tar.gz \
+            "https://github.com/k1LoW/octocov/releases/download/${BIN_VERSION}/octocov_${BIN_VERSION}_linux_amd64.tar.gz"
+          printf '%s  %s\n' "${BIN_SHA256}" octocov.tar.gz | sha256sum -c -
+          tar xzf octocov.tar.gz octocov
+          ./octocov
