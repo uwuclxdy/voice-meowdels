@@ -1,0 +1,28 @@
+[package]
+name = "voice-meowdels-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[features]
+cuda = ["voice-meowdels/cuda"]
+metal = ["voice-meowdels/metal"]
+rocm = ["voice-meowdels/rocm"]
+vulkan = ["voice-meowdels/vulkan"]
+
+[dependencies]
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "multipart", "tokio"] }
+hound.workspace = true
+http-body = "1.1.0"
+serde.workspace = true
+tokio = { version = "1.55.1", features = ["macros", "net", "rt", "sync"] }
+toml = { version = "1.2.3", default-features = false, features = ["parse", "serde", "std"] }
+voice-meowdels = { path = "../voice-meowdels", version = "0.1.0" }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1.7", features = ["process"] }
+
+[lints]
+workspace = true

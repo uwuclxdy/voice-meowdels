@@ -1,0 +1,12 @@
+[Unit]
+Description=Local voice-meowdels transcription server
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/voice-meowdels-server
+Restart=on-failure
+LimitCORE=0
+UnsetEnvironment=TRANSCRIBE_DUMP_DIR
+
+[Install]
+WantedBy=default.target
