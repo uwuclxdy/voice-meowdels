@@ -1,0 +1,151 @@
+# How each model is made. The order here is the order of models.json.
+
+[[model]]
+id = "parakeet-0.6b"
+revision = 1
+name = "Parakeet 0.6B"
+author = "NVIDIA"
+job = "listen"
+languages = ["en"]
+licence = "CC-BY-4.0"
+source = "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2"
+origin = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2/tree/4d6040312214e0d95a267604214e60aac73c4f08"
+changes = "Encoder MatMul and pointwise-conv weights quantized to 4-bit block-128 asymmetric MatMulNBits with int8 activations; positional table generated at run time; decoder and joiner quantized dynamic 8-bit."
+
+[model.engine]
+name = "sherpa-onnx"
+min_version = "2.0.4"
+type = "nemo_transducer"
+files = { encoder = "encoder.onnx", decoder = "decoder.onnx", joiner = "joiner.onnx", tokens = "tokens.txt" }
+
+[model.make]
+kind = "parakeet"
+
+[[model.sources]]
+file = "encoder.onnx"
+url = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2/resolve/4d6040312214e0d95a267604214e60aac73c4f08/encoder.onnx"
+sha256 = "266d8e8177013abc20a65d5011a59a850e76bfaa876b33f8beb89ae73f81bb76"
+
+[[model.sources]]
+file = "encoder.weights"
+url = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2/resolve/4d6040312214e0d95a267604214e60aac73c4f08/encoder.weights"
+sha256 = "90cd4bb6c9b60496d49be9bec3a844f4e9bf22c62a45ea93f391cc00f9a47cfe"
+
+[[model.sources]]
+file = "decoder.onnx"
+url = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2/resolve/4d6040312214e0d95a267604214e60aac73c4f08/decoder.onnx"
+sha256 = "612105ff91f4854f981714e3a8dce1a9a3f99ee6aa96b9966dbbdac3cc09dd04"
+
+[[model.sources]]
+file = "joiner.onnx"
+url = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2/resolve/4d6040312214e0d95a267604214e60aac73c4f08/joiner.onnx"
+sha256 = "fc1f63b222b7a7327c378ed272206dc9c74cf34e64a9b0b9fbed4160f20e3c6c"
+
+[[model.sources]]
+file = "tokens.txt"
+url = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2/resolve/4d6040312214e0d95a267604214e60aac73c4f08/tokens.txt"
+sha256 = "ec182b70dd42113aff6c5372c75cac58c952443eb22322f57bbd7f53977d497d"
+
+[[model]]
+id = "parakeet-110m"
+revision = 1
+name = "Parakeet 110M"
+author = "NVIDIA"
+job = "listen"
+languages = ["en"]
+licence = "CC-BY-4.0"
+source = "https://huggingface.co/nvidia/parakeet-tdt_ctc-110m"
+origin = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet_tdt_transducer_110m-en-36000/tree/e9bea5a06247dc3f55319ff23d34b0328f2f5ddf"
+changes = "Encoder MatMul and pointwise-conv weights quantized to 4-bit block-128 asymmetric MatMulNBits with int8 activations; positional table generated at run time; decoder and joiner quantized dynamic 8-bit."
+
+[model.engine]
+name = "sherpa-onnx"
+min_version = "2.0.4"
+type = "nemo_transducer"
+files = { encoder = "encoder.onnx", decoder = "decoder.onnx", joiner = "joiner.onnx", tokens = "tokens.txt" }
+
+[model.make]
+kind = "parakeet"
+
+[[model.sources]]
+file = "encoder.onnx"
+url = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet_tdt_transducer_110m-en-36000/resolve/e9bea5a06247dc3f55319ff23d34b0328f2f5ddf/encoder.onnx"
+sha256 = "db260f1073c654c37dd65006885d1ee98ff16c22463b1ef992bbcabc29780a3f"
+
+[[model.sources]]
+file = "decoder.onnx"
+url = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet_tdt_transducer_110m-en-36000/resolve/e9bea5a06247dc3f55319ff23d34b0328f2f5ddf/decoder.onnx"
+sha256 = "3da156bde41a04c94ef783e0bd92928e9974e08645b976a22d0c3e1063510249"
+
+[[model.sources]]
+file = "joiner.onnx"
+url = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet_tdt_transducer_110m-en-36000/resolve/e9bea5a06247dc3f55319ff23d34b0328f2f5ddf/joiner.onnx"
+sha256 = "b603765c0724a0768c378a23326dabbeb9cfea932d260e4fcc14384fa5fd5aff"
+
+[[model.sources]]
+file = "tokens.txt"
+url = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet_tdt_transducer_110m-en-36000/resolve/e9bea5a06247dc3f55319ff23d34b0328f2f5ddf/tokens.txt"
+sha256 = "450e56bd2f036fe5b6aa821865838cc5aa9d8b0106134ce9a9ba0664abe6cd10"
+
+[[model]]
+id = "kokoro-82m"
+revision = 1
+name = "Kokoro 82M"
+author = "hexgrad"
+job = "speak"
+languages = ["en"]
+licence = "Apache-2.0"
+sample_rate = 24000
+voices = ["af", "af_bella", "af_nicole", "af_sarah", "af_sky", "am_adam", "am_michael", "bf_emma", "bf_isabella", "bm_george", "bm_lewis"]
+source = "https://huggingface.co/hexgrad/kLegacy/tree/main/v0.19"
+origin = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-en-v0_19.tar.bz2"
+changes = "Weights stored as 8-bit integers per output channel or half floats; iSTFT window_sum rebuilt from head, period and tail; plain audio output; lexicon.txt generated from CMUDict (https://github.com/cmusphinx/cmudict, BSD-2-Clause) with the English pronunciation rules."
+extra_licences = { "LICENSE-CMUDict" = "BSD-2-Clause-CMUDict" }
+
+[model.engine]
+name = "sherpa-onnx"
+min_version = "2.0.4"
+type = "kokoro"
+files = { model = "model.w8.onnx", voices = "voices.bin", tokens = "tokens.txt", lexicon = "lexicon.txt" }
+
+[model.make]
+kind = "kokoro"
+
+[[model.sources]]
+file = "kokoro-en-v0_19.tar.bz2"
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-en-v0_19.tar.bz2"
+sha256 = "912804855a04745fa77a30be545b3f9a5d15c4d66db00b88cbcd4921df605ac7"
+
+[[model.sources]]
+file = "cmudict.dict"
+url = "https://raw.githubusercontent.com/cmusphinx/cmudict/74790861f652b15e4ac49015a90074ad62a27690/cmudict.dict"
+sha256 = "81917843c7f44ce2b094ac63873c2c7a4cf802040792c455ba3ca406891c3d22"
+
+[[model]]
+id = "kokoro-82m-timed"
+revision = 1
+name = "Kokoro 82M timed"
+author = "hexgrad"
+job = "speak"
+languages = ["en"]
+licence = "Apache-2.0"
+page = "kokoro-82m.md"
+sample_rate = 24000
+voices = ["af", "af_bella", "af_nicole", "af_sarah", "af_sky", "am_adam", "am_michael", "bf_emma", "bf_isabella", "bm_george", "bm_lewis"]
+source = "https://huggingface.co/hexgrad/kLegacy/tree/main/v0.19"
+origin = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-en-v0_19.tar.bz2"
+changes = "Weights stored as 8-bit integers per output channel or half floats; iSTFT window_sum rebuilt from head, period and tail; audio output prefixed with per-token frame counts."
+
+[model.engine]
+name = "sherpa-onnx"
+min_version = "2.0.3"
+type = "kokoro-timed"
+files = { model = "model.w8.onnx", voices = "voices.bin", tokens = "tokens.txt" }
+
+[model.make]
+kind = "kokoro"
+
+[[model.sources]]
+file = "kokoro-en-v0_19.tar.bz2"
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-en-v0_19.tar.bz2"
+sha256 = "912804855a04745fa77a30be545b3f9a5d15c4d66db00b88cbcd4921df605ac7"
