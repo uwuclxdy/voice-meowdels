@@ -176,7 +176,7 @@ def check_model(
         )
 
     tokens_name = eng_files.get("tokens")
-    lexicon_name = eng_files.get("lexicon")
+    lexicon_name = eng_files.get("lexicon") if isinstance(tokens_name, str) else None
     extra = recipe.get("extra_licences", {})
     needed = {"LICENSE", "NOTICE", *extra}
     for name in (tokens_name, lexicon_name):

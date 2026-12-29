@@ -217,3 +217,49 @@ file = "silero-vad-v6.2-F32.gguf"
 to = "speech-finder.gguf"
 url = "https://huggingface.co/handy-computer/silero-vad-v6.2-gguf/resolve/a9b2d61c20ae4ddf3644edb34969e8185a485448/silero-vad-v6.2-F32.gguf"
 sha256 = "0d871a800c420fdd5d1b17a3aea4296d1c39608f0ff4a9295eb76457eb1c88e6"
+
+[[model]]
+id = "english-words"
+revision = 1
+name = "English words"
+author = "cloudy"
+job = "words"
+languages = ["en"]
+licence = "BSD-2-Clause-CMUDict"
+source = "https://github.com/uwuclxdy/voice-meowdels/tree/mommy/packages/tts_meowdels"
+origin = "https://github.com/uwuclxdy/voice-meowdels/tree/6c97b9b91bd81588fc87f80e5d879b2bdd9aff2d/packages/tts_meowdels"
+changes = "Made from the CMU Pronouncing Dictionary and SCOWL's word sizes; names.tsv is written by hand."
+extra_licences = { "LICENSE-SCOWL" = "SCOWL" }
+
+[model.engine]
+name = "tts_meowdels"
+min_version = "0.1.0"
+type = "english-words"
+files = { lexicon = "lexicon.bin", g2p = "g2p.bin", names = "names.tsv", shapes = "shapes.txt" }
+
+[model.make]
+kind = "copy"
+
+[[model.sources]]
+file = "lexicon.bin"
+to = "lexicon.bin"
+url = "https://raw.githubusercontent.com/uwuclxdy/voice-meowdels/6c97b9b91bd81588fc87f80e5d879b2bdd9aff2d/packages/tts_meowdels/data/lexicon.bin"
+sha256 = "8fcf63191d4a406ba6b9a3f21d26e75370203d7a59bd3950dffe4f59539a07cb"
+
+[[model.sources]]
+file = "g2p.bin"
+to = "g2p.bin"
+url = "https://raw.githubusercontent.com/uwuclxdy/voice-meowdels/6c97b9b91bd81588fc87f80e5d879b2bdd9aff2d/packages/tts_meowdels/data/g2p.bin"
+sha256 = "2731fe9f8c72266da4eb7d9ab58ca0a94a2ab9d13b2a496c5f9815e6e15599fc"
+
+[[model.sources]]
+file = "names.tsv"
+to = "names.tsv"
+url = "https://raw.githubusercontent.com/uwuclxdy/voice-meowdels/6c97b9b91bd81588fc87f80e5d879b2bdd9aff2d/packages/tts_meowdels/data/names.tsv"
+sha256 = "5a629ff8ae75fdc4e3ef78bf786c9decb443f57ac8614a46dc926214024737ac"
+
+[[model.sources]]
+file = "shapes.txt"
+to = "shapes.txt"
+url = "https://raw.githubusercontent.com/uwuclxdy/voice-meowdels/6c97b9b91bd81588fc87f80e5d879b2bdd9aff2d/packages/tts_meowdels/data/shapes.txt"
+sha256 = "a081671c50e799a2c075a27dee00fef16109afadc2720f44be25910699dedb8c"

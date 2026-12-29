@@ -241,6 +241,55 @@ kind = "copy"
     return root
 
 
+def make_words_repo(root: Path) -> Path:
+    tools = root / "tools"
+    tools.mkdir(parents=True)
+    for name in TOOL_FILES:
+        shutil.copyfile(REPO / "tools" / name, tools / name)
+    licences = root / "licences"
+    licences.mkdir()
+    for name in ("BSD-2-Clause-CMUDict.txt", "SCOWL.txt"):
+        shutil.copyfile(REPO / "licences" / name, licences / name)
+    src = root / "src"
+    src.mkdir()
+    files = {
+        "lexicon.bin": b"lexicon bytes\x00\x01",
+        "g2p.bin": b"g2p bytes\x00\x02",
+        "names.tsv": b"# names\ntestname\n",
+        "shapes.txt": b"b br\n",
+    }
+    for name, data in files.items():
+        (src / name).write_bytes(data)
+    sources = _copy_sources_table(
+        [(name, name, (src / name).as_uri(), sha256(src / name)) for name in files]
+    )
+    recipes = f"""# Words test recipe.
+[[model]]
+id = "tiny-words"
+revision = 1
+name = "Tiny Words"
+author = "Tiny Author"
+job = "words"
+languages = ["en"]
+licence = "BSD-2-Clause-CMUDict"
+source = "https://example.invalid/tiny-words"
+origin = "https://example.invalid/tiny-words/tree"
+changes = "The package's own word files; shipped unchanged."
+extra_licences = {{ "LICENSE-SCOWL" = "SCOWL" }}
+
+[model.engine]
+name = "tts_meowdels"
+min_version = "0.1.0"
+type = "english-words"
+files = {{ lexicon = "lexicon.bin", g2p = "g2p.bin", names = "names.tsv", shapes = "shapes.txt" }}
+
+[model.make]
+kind = "copy"
+{sources}"""
+    (root / "recipes.toml").write_text(recipes, encoding="utf-8")
+    return root
+
+
 def make_fixture_repo(root: Path) -> Path:
     tools = root / "tools"
     tools.mkdir(parents=True)
@@ -406,3 +455,16 @@ def built_copy_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
 @pytest.fixture
 def built_copy_repo(built_copy_template: Path, tmp_path: Path) -> Path:
     return copy_built_repo(built_copy_template, tmp_path / "repo")
+
+
+@pytest.fixture(scope="module")
+def built_words_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    root = make_words_repo(tmp_path_factory.mktemp("words-template") / "repo")
+    result = run_tool(root, "build.py", "all")
+    assert result.returncode == 0, result.stdout + result.stderr
+    return root
+
+
+@pytest.fixture
+def built_words_repo(built_words_template: Path, tmp_path: Path) -> Path:
+    return copy_built_repo(built_words_template, tmp_path / "repo")

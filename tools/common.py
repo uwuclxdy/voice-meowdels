@@ -31,6 +31,7 @@ ENGINE_FILES = {
     "kokoro-timed": {"model", "voices", "tokens"},
     "cohere_v2": {"model", "speech_finder"},
     "parakeet": {"model", "speech_finder"},
+    "english-words": {"lexicon", "g2p", "names", "shapes"},
 }
 ENGINE_NAMES = {
     "nemo_transducer": "sherpa-onnx",
@@ -38,6 +39,7 @@ ENGINE_NAMES = {
     "kokoro-timed": "sherpa-onnx",
     "cohere_v2": "transcribe.cpp",
     "parakeet": "transcribe.cpp",
+    "english-words": "tts_meowdels",
 }
 GGUF_KEYS = ("general.architecture", "general.languages", "general.license")
 GGUF_SCALARS = {
@@ -111,7 +113,7 @@ def validate_recipe(recipe: dict) -> None:
         raise ToolError(f"{RECIPES}: {rid}: page must be a non-empty string")
     if type(recipe["revision"]) is not int or recipe["revision"] < 1:
         raise ToolError(f"{RECIPES}: {rid}: revision must be a positive integer")
-    if recipe["job"] not in ("listen", "speak"):
+    if recipe["job"] not in ("listen", "speak", "words"):
         raise ToolError(f"{RECIPES}: {rid}: unknown job {recipe['job']!r}")
     if not _strings(recipe["languages"]):
         raise ToolError(f"{RECIPES}: {rid}: languages must be a non-empty list of strings")

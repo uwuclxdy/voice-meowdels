@@ -236,6 +236,9 @@ def main(argv: list[str] | None = None) -> int:
     if entry["engine"].get("type") == "kokoro-timed":
         print(f"error: {args.model}: refused; its text reader lives in the app.", file=sys.stderr)
         return 2
+    if entry.get("job") not in ("listen", "speak"):
+        print(f"error: {args.model}: refused; the entry is no model.", file=sys.stderr)
+        return 2
     if args.file is not None and args.say is not None:
         parser.error("give a WAV file or --say, not both")
     if args.say is None:
