@@ -24,4 +24,4 @@ The difference in wrong words is within chance. On the same speech [Parakeet 0.6
 - Decoder and joiner are in 8 bits.
 - No training, no new vocabulary.
 
-Rebuild it with `uv run tools/build.py parakeet-110m`. It downloads 480 MB and gives the same bytes.
+Rebuild it with `uv run tools/build.py parakeet-110m`. It downloads 477 MB and gives the same bytes.
