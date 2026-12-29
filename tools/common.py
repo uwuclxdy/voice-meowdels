@@ -8,9 +8,11 @@ import hashlib
 import json
 import os
 import re
+import struct
 import tempfile
 import tomllib
 from pathlib import Path
+from typing import Any, BinaryIO
 
 ROOT = Path(__file__).resolve().parent.parent
 TOOLS = ROOT / "tools"
@@ -27,6 +29,29 @@ ENGINE_FILES = {
     "nemo_transducer": {"encoder", "decoder", "joiner", "tokens"},
     "kokoro": {"model", "voices", "tokens", "lexicon"},
     "kokoro-timed": {"model", "voices", "tokens"},
+    "cohere_v2": {"model", "speech_finder"},
+    "parakeet": {"model", "speech_finder"},
+}
+ENGINE_NAMES = {
+    "nemo_transducer": "sherpa-onnx",
+    "kokoro": "sherpa-onnx",
+    "kokoro-timed": "sherpa-onnx",
+    "cohere_v2": "transcribe.cpp",
+    "parakeet": "transcribe.cpp",
+}
+GGUF_KEYS = ("general.architecture", "general.languages", "general.license")
+GGUF_SCALARS = {
+    0: "B",
+    1: "b",
+    2: "H",
+    3: "h",
+    4: "I",
+    5: "i",
+    6: "f",
+    7: "?",
+    10: "Q",
+    11: "q",
+    12: "d",
 }
 ID_RE = re.compile(r"[a-z0-9.-]+")
 
@@ -109,6 +134,9 @@ def validate_recipe(recipe: dict) -> None:
     keys = ENGINE_FILES.get(engine["type"])
     if keys is None:
         raise ToolError(f"{RECIPES}: {rid}: unknown engine.type {engine['type']!r}")
+    if engine["name"] != ENGINE_NAMES[engine["type"]]:
+        want = ENGINE_NAMES[engine["type"]]
+        raise ToolError(f"{RECIPES}: {rid}: engine.name for {engine['type']} must be {want}")
     files = engine["files"]
     if not isinstance(files, dict) or not all(isinstance(v, str) and v for v in files.values()):
         raise ToolError(f"{RECIPES}: {rid}: engine.files must map names to file names")
@@ -130,19 +158,34 @@ def validate_recipe(recipe: dict) -> None:
         raise ToolError(f"{RECIPES}: {rid}: extra_licences clashes with engine.files")
     if not isinstance(recipe["sources"], list) or not recipe["sources"]:
         raise ToolError(f"{RECIPES}: {rid}: missing sources")
+    destinations: list[str] = []
     for source in recipe["sources"]:
         if not isinstance(source, dict):
             raise ToolError(f"{RECIPES}: {rid}: source must be a table")
         for key in ("file", "url", "sha256"):
             if key not in source or not isinstance(source[key], str) or not source[key]:
                 raise ToolError(f"{RECIPES}: {rid}: source missing {key}")
+        if "to" in source:
+            to = source["to"]
+            if not isinstance(to, str) or not _plain(to) or to in (".", ".."):
+                raise ToolError(f"{RECIPES}: {rid}: source to must be a file name")
+            destinations.append(to)
     make = recipe["make"]
     if not isinstance(make, dict):
         raise ToolError(f"{RECIPES}: {rid}: make must be a table")
-    if make.get("kind") not in ("parakeet", "kokoro"):
+    if make.get("kind") not in ("parakeet", "kokoro", "copy"):
         raise ToolError(f"{RECIPES}: {rid}: unknown make kind {make.get('kind')!r}")
     if set(make) != {"kind"}:
         raise ToolError(f"{RECIPES}: {rid}: make takes no options besides kind")
+    if make["kind"] == "copy":
+        if len(destinations) != len(recipe["sources"]):
+            raise ToolError(f"{RECIPES}: {rid}: copy source missing to")
+        if len(set(destinations)) != len(destinations):
+            raise ToolError(f"{RECIPES}: {rid}: copy destinations repeat")
+        if set(destinations) != set(files.values()):
+            raise ToolError(f"{RECIPES}: {rid}: copy destinations must be engine.files")
+    elif destinations:
+        raise ToolError(f"{RECIPES}: {rid}: only a copy source has to")
 
 
 def load_recipes() -> list[dict]:
@@ -311,3 +354,76 @@ def token_symbols(text: str) -> set[str]:
         elif len(fields) >= 2:
             symbols.add(fields[0])
     return symbols
+
+
+class _GGUF:
+    def __init__(self, stream: BinaryIO) -> None:
+        self.stream = stream
+
+    def take(self, size: int) -> bytes:
+        data = self.stream.read(size)
+        if len(data) != size:
+            raise ToolError("GGUF file ends early.")
+        return data
+
+    def scalar(self, fmt: str) -> Any:
+        return struct.unpack("<" + fmt, self.take(struct.calcsize(fmt)))[0]
+
+    def string(self) -> str:
+        length = self.scalar("Q")
+        try:
+            return self.take(length).decode("utf-8")
+        except UnicodeDecodeError:
+            raise ToolError("GGUF string is not UTF-8.") from None
+
+    def skip(self, kind: int) -> None:
+        if kind in GGUF_SCALARS:
+            self.take(struct.calcsize(GGUF_SCALARS[kind]))
+        elif kind == 8:
+            self.take(self.scalar("Q"))
+        elif kind == 9:
+            element = self.scalar("I")
+            count = self.scalar("Q")
+            if element in GGUF_SCALARS:
+                self.take(count * struct.calcsize(GGUF_SCALARS[element]))
+            elif element == 8:
+                for _ in range(count):
+                    self.take(self.scalar("Q"))
+            else:
+                raise ToolError(f"GGUF array of type {element} is not supported.")
+        else:
+            raise ToolError(f"GGUF value type {kind} is not supported.")
+
+    def value(self, kind: int) -> Any:
+        if kind in GGUF_SCALARS:
+            return self.scalar(GGUF_SCALARS[kind])
+        if kind == 8:
+            return self.string()
+        if kind == 9:
+            element = self.scalar("I")
+            count = self.scalar("Q")
+            return [self.value(element) for _ in range(count)]
+        raise ToolError(f"GGUF value type {kind} is not supported.")
+
+
+def gguf_metadata(stream: BinaryIO, wanted: tuple[str, ...]) -> dict[str, Any]:
+    reader = _GGUF(stream)
+    if reader.take(4) != b"GGUF":
+        raise ToolError("not a GGUF file.")
+    version = reader.scalar("I")
+    if version not in (2, 3):
+        raise ToolError(f"GGUF version {version} is not supported.")
+    reader.scalar("Q")
+    count = reader.scalar("Q")
+    found: dict[str, Any] = {}
+    for _ in range(count):
+        key = reader.string()
+        kind = reader.scalar("I")
+        if key in wanted:
+            found[key] = reader.value(kind)
+        else:
+            reader.skip(kind)
+        if len(found) == len(wanted):
+            return found
+    missing = ", ".join(key for key in wanted if key not in found)
+    raise ToolError(f"GGUF file has no {missing}.")

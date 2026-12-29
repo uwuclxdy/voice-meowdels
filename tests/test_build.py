@@ -12,7 +12,7 @@ import sys
 import time
 from pathlib import Path
 
-from conftest import make_fixture_repo, run_tool, sha256
+from conftest import make_copy_repo, make_fixture_repo, run_tool, sha256
 
 
 def snapshot(root: Path) -> dict[str, str]:
@@ -326,6 +326,13 @@ def test_recipe_validation_refuses_bad_fields(tmp_path: Path) -> None:
             ["tiny-listen"],
             "make takes no options",
         ),
+        (
+            "source-to",
+            'file = "encoder.onnx"',
+            'file = "encoder.onnx"\nto = "encoder.onnx"',
+            ["tiny-listen"],
+            "only a copy source has to",
+        ),
     ]
     for label, old, new, argv, expected in cases:
         root = _mutate_fixture(tmp_path, label, old, new)
@@ -402,3 +409,80 @@ def test_interrupted_build_exits_clean_and_leaves_tree(built_repo: Path) -> None
     assert "Traceback" not in stderr
     assert "error:" in stderr
     assert snapshot(built_repo) == before
+
+
+def test_copy_recipe_ships_sources_under_new_names(tmp_path: Path) -> None:
+    root = make_copy_repo(tmp_path / "copy")
+    result = run_tool(root, "build.py", "all")
+    assert result.returncode == 0, result.stdout + result.stderr
+    doc = json.loads((root / "models.json").read_text(encoding="utf-8"))
+    assert [m["id"] for m in doc["models"]] == ["tiny-nano", "tiny-ultra"]
+    cases = (
+        ("tiny-nano", "cohere_v2", "nano-Q4.gguf"),
+        ("tiny-ultra", "parakeet", "ultra-Q4.gguf"),
+    )
+    for model_id, engine_type, source_name in cases:
+        entry = next(m for m in doc["models"] if m["id"] == model_id)
+        assert entry["job"] == "listen"
+        assert entry["engine"]["name"] == "transcribe.cpp"
+        assert entry["engine"]["type"] == engine_type
+        assert entry["engine"]["files"] == {
+            "model": "model.gguf",
+            "speech_finder": "speech-finder.gguf",
+        }
+        model_dir = root / "dist" / model_id
+        assert (model_dir / "model.gguf").read_bytes() == (root / "src" / source_name).read_bytes()
+        assert (model_dir / "speech-finder.gguf").read_bytes() == (
+            root / "src" / "vad-F32.gguf"
+        ).read_bytes()
+        assert (model_dir / "LICENSE").read_bytes() == (
+            root / "licences" / f"{entry['licence']}.txt"
+        ).read_bytes()
+        assert (model_dir / "LICENSE-Silero").read_bytes() == (
+            root / "licences" / "MIT-Silero.txt"
+        ).read_bytes()
+        names = [f["name"] for f in entry["files"]]
+        assert names == ["model.gguf", "speech-finder.gguf", "LICENSE", "LICENSE-Silero", "NOTICE"]
+        assert entry["bytes"] == sum(f["bytes"] for f in entry["files"])
+        assert all(f["sha256"] == sha256(model_dir / f["name"]) for f in entry["files"])
+
+
+def test_copy_recipe_validation_refuses_bad_mapping(tmp_path: Path) -> None:
+    cases = [
+        ("no-to", 'to = "model.gguf"\n', "", "copy source missing to"),
+        (
+            "wrong-to",
+            'to = "model.gguf"',
+            'to = "other.gguf"',
+            "copy destinations must be engine.files",
+        ),
+        (
+            "repeat-to",
+            'to = "model.gguf"',
+            'to = "speech-finder.gguf"',
+            "copy destinations repeat",
+        ),
+        ("slash-to", 'to = "model.gguf"', 'to = "../model.gguf"', "source to must be a file name"),
+        (
+            "engine-name",
+            'name = "transcribe.cpp"',
+            'name = "sherpa-onnx"',
+            "engine.name for cohere_v2 must be",
+        ),
+        (
+            "type-keys",
+            'files = { model = "model.gguf", speech_finder = "speech-finder.gguf" }',
+            'files = { model = "model.gguf" }',
+            "must have keys",
+        ),
+    ]
+    for label, old, new, expected in cases:
+        root = make_copy_repo(tmp_path / label)
+        recipes = root / "recipes.toml"
+        text = recipes.read_text(encoding="utf-8")
+        assert old in text, label
+        recipes.write_text(text.replace(old, new, 1), encoding="utf-8")
+        result = run_tool(root, "build.py", "tiny-nano")
+        assert result.returncode == 1, (label, result.stdout, result.stderr)
+        assert expected in result.stderr, (label, result.stderr)
+        assert not (root / "dist").exists()

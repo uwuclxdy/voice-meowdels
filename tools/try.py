@@ -6,13 +6,14 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import wave
 from pathlib import Path
 
 import numpy as np
-from common import DIST, ToolError, load_models
+from common import DIST, ROOT, ToolError, load_models
 
 
 def find_entry(model_id: str) -> dict:
@@ -98,8 +99,40 @@ def write_wav(path: Path, sample_rate: int, samples: object) -> None:
             tmp.unlink(missing_ok=True)
 
 
-def listen(entry: dict, wav: str) -> str:
+def listen_transcribe(entry: dict, wav: str, language: str | None) -> str:
     model_id = entry["id"]
+    path = Path(wav)
+    if not path.is_file():
+        raise ToolError(f"{wav}: missing.")
+    paths = engine_paths(entry, ("model", "speech_finder"))
+    command = [
+        "cargo",
+        "run",
+        "--release",
+        "--example",
+        "listen",
+        "--",
+        str(paths["model"]),
+        str(paths["speech_finder"]),
+        str(path.resolve()),
+    ]
+    if language is not None:
+        command.append(language)
+    try:
+        result = subprocess.run(command, cwd=ROOT, stdout=subprocess.PIPE, text=True, check=False)
+    except OSError as e:
+        raise ToolError(f"{model_id}: cargo: {e.strerror or e}.") from None
+    if result.returncode != 0:
+        raise ToolError(
+            f"{model_id}: cargo run --release --example listen failed (exit {result.returncode})."
+        )
+    return result.stdout.strip()
+
+
+def listen(entry: dict, wav: str, language: str | None = None) -> str:
+    model_id = entry["id"]
+    if entry["engine"].get("name") == "transcribe.cpp":
+        return listen_transcribe(entry, wav, language)
     sample_rate, samples = read_wav(Path(wav))
     paths = engine_paths(entry, ("encoder", "decoder", "joiner", "tokens"))
     import sherpa_onnx
@@ -193,6 +226,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--say", metavar="TEXT", help="text to speak")
     parser.add_argument("--out", metavar="FILE", help="WAV file to write")
     parser.add_argument("--voice", metavar="NAME", help="voice name to speak with")
+    parser.add_argument("--language", metavar="CODE", help="language of a WAV file")
     args = parser.parse_args(argv)
     try:
         entry = find_entry(args.model)
@@ -209,16 +243,20 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("give a WAV file or --say TEXT --out FILE")
         if args.out is not None or args.voice is not None:
             parser.error("--out and --voice need --say")
+        if args.language is not None and entry["engine"].get("name") != "transcribe.cpp":
+            parser.error("--language is for a transcribe.cpp model")
         if entry.get("job") != "listen":
             parser.error(f"model {args.model} speaks; give --say TEXT --out FILE")
         try:
-            print(listen(entry, args.file))
+            print(listen(entry, args.file, args.language))
         except ToolError as e:
             print(f"error: {e}", file=sys.stderr)
             return 1
         return 0
     if args.out is None:
         parser.error("--say needs --out FILE")
+    if args.language is not None:
+        parser.error("--language needs a WAV file")
     if entry.get("job") != "speak":
         parser.error(f"model {args.model} listens; give a WAV file")
     try:

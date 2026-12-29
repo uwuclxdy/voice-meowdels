@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import shutil
+import struct
 import subprocess
 import sys
 import tarfile
@@ -88,6 +89,156 @@ def _sources_table(sources: list[tuple[str, str, str]]) -> str:
         f'\n[[model.sources]]\nfile = "{name}"\nurl = "{url}"\nsha256 = "{digest}"\n'
         for name, url, digest in sources
     )
+
+
+def _copy_sources_table(sources: list[tuple[str, str, str, str]]) -> str:
+    return "".join(
+        f'\n[[model.sources]]\nfile = "{name}"\nto = "{to}"\nurl = "{url}"\nsha256 = "{digest}"\n'
+        for name, to, url, digest in sources
+    )
+
+
+GGUF_SCALARS = {
+    0: "B",
+    1: "b",
+    2: "H",
+    3: "h",
+    4: "I",
+    5: "i",
+    6: "f",
+    7: "?",
+    10: "Q",
+    11: "q",
+    12: "d",
+}
+
+
+def _gguf_string(text: str) -> bytes:
+    data = text.encode("utf-8")
+    return struct.pack("<Q", len(data)) + data
+
+
+def _gguf_value(kind: int, value: object) -> bytes:
+    if kind == 8:
+        return _gguf_string(str(value))
+    if kind == 9:
+        element, items = value  # type: ignore[misc]
+        return struct.pack("<IQ", element, len(items)) + b"".join(
+            _gguf_value(element, item) for item in items
+        )
+    return struct.pack("<" + GGUF_SCALARS[kind], value)
+
+
+def tiny_gguf_model(
+    path: Path,
+    architecture: str,
+    languages: list[str] | None,
+    licence: str,
+    skip: bool = False,
+) -> None:
+    entries: list[tuple[str, int, object]] = [("general.name", 8, "Tiny")]
+    if skip:
+        entries.append(("tiny.flag", 7, True))
+    entries += [
+        ("general.architecture", 8, architecture),
+        ("general.license", 8, licence),
+    ]
+    if languages is not None:
+        entries.append(("general.languages", 9, (8, languages)))
+    if skip:
+        entries += [
+            ("tiny.count", 4, 7),
+            ("tiny.words", 9, (4, [1, 2, 3])),
+        ]
+    header = struct.pack("<4sIQQ", b"GGUF", 3, 0, len(entries))
+    body = b"".join(
+        _gguf_string(key) + struct.pack("<I", kind) + _gguf_value(kind, value)
+        for key, kind, value in entries
+    )
+    path.write_bytes(header + body)
+
+
+def make_copy_repo(root: Path) -> Path:
+    tools = root / "tools"
+    tools.mkdir(parents=True)
+    for name in TOOL_FILES:
+        shutil.copyfile(REPO / "tools" / name, tools / name)
+    licences = root / "licences"
+    licences.mkdir()
+    for name in ("CC-BY-4.0.txt", "Apache-2.0.txt", "MIT-Silero.txt"):
+        shutil.copyfile(REPO / "licences" / name, licences / name)
+    src = root / "src"
+    src.mkdir()
+    tiny_gguf_model(src / "nano-Q4.gguf", "cohere_v2", ["en", "fr", "de"], "apache-2.0", skip=True)
+    tiny_gguf_model(src / "ultra-Q4.gguf", "parakeet", ["en", "de", "sl"], "cc-by-4.0")
+    tiny_gguf_model(src / "vad-F32.gguf", "silero_vad", [], "mit")
+
+    def sources(model_file: str) -> str:
+        return _copy_sources_table(
+            [
+                (
+                    model_file,
+                    "model.gguf",
+                    (src / model_file).as_uri(),
+                    sha256(src / model_file),
+                ),
+                (
+                    "vad-F32.gguf",
+                    "speech-finder.gguf",
+                    (src / "vad-F32.gguf").as_uri(),
+                    sha256(src / "vad-F32.gguf"),
+                ),
+            ]
+        )
+
+    recipes = f"""# Copy test recipes.
+[[model]]
+id = "tiny-nano"
+revision = 1
+name = "Tiny Nano"
+author = "Tiny Cohere"
+job = "listen"
+languages = ["en", "fr", "de"]
+licence = "Apache-2.0"
+source = "https://example.invalid/tiny-nano"
+origin = "https://example.invalid/tiny-nano/gguf"
+changes = "4-bit test file; shipped as it is."
+extra_licences = {{ "LICENSE-Silero" = "MIT-Silero" }}
+
+[model.engine]
+name = "transcribe.cpp"
+min_version = "0.6.0"
+type = "cohere_v2"
+files = {{ model = "model.gguf", speech_finder = "speech-finder.gguf" }}
+
+[model.make]
+kind = "copy"
+{sources("nano-Q4.gguf")}
+[[model]]
+id = "tiny-ultra"
+revision = 1
+name = "Tiny Ultra"
+author = "Tiny Moondream"
+job = "listen"
+languages = ["en", "de", "sl"]
+licence = "CC-BY-4.0"
+source = "https://example.invalid/tiny-ultra"
+origin = "https://example.invalid/tiny-ultra/gguf"
+changes = "4-bit test file; shipped as it is."
+extra_licences = {{ "LICENSE-Silero" = "MIT-Silero" }}
+
+[model.engine]
+name = "transcribe.cpp"
+min_version = "0.6.0"
+type = "parakeet"
+files = {{ model = "model.gguf", speech_finder = "speech-finder.gguf" }}
+
+[model.make]
+kind = "copy"
+{sources("ultra-Q4.gguf")}
+"""
+    (root / "recipes.toml").write_text(recipes, encoding="utf-8")
+    return root
 
 
 def make_fixture_repo(root: Path) -> Path:
@@ -242,3 +393,16 @@ def copy_built_repo(source: Path, target: Path) -> Path:
 @pytest.fixture
 def built_repo(built_template: Path, tmp_path: Path) -> Path:
     return copy_built_repo(built_template, tmp_path / "repo")
+
+
+@pytest.fixture(scope="module")
+def built_copy_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    root = make_copy_repo(tmp_path_factory.mktemp("copy-template") / "repo")
+    result = run_tool(root, "build.py", "all")
+    assert result.returncode == 0, result.stdout + result.stderr
+    return root
+
+
+@pytest.fixture
+def built_copy_repo(built_copy_template: Path, tmp_path: Path) -> Path:
+    return copy_built_repo(built_copy_template, tmp_path / "repo")

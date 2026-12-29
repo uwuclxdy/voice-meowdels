@@ -149,3 +149,71 @@ kind = "kokoro"
 file = "kokoro-en-v0_19.tar.bz2"
 url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-en-v0_19.tar.bz2"
 sha256 = "912804855a04745fa77a30be545b3f9a5d15c4d66db00b88cbcd4921df605ac7"
+
+[[model]]
+id = "cohere-transcribe-2-nano"
+revision = 1
+name = "Cohere Transcribe 2 Nano"
+author = "Cohere"
+job = "listen"
+languages = ["en", "fr", "de", "it", "es", "pt", "el", "nl", "pl", "zh", "ja", "ko", "vi", "ar"]
+licence = "Apache-2.0"
+source = "https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano"
+origin = "https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf/tree/e964315c3683c5c767418452ccce0819f455ac11"
+changes = "4-bit Q4_K_M GGUF made by handy-computer; shipped as it is."
+extra_licences = { "LICENSE-Silero" = "MIT-Silero" }
+
+[model.engine]
+name = "transcribe.cpp"
+min_version = "0.6.0"
+type = "cohere_v2"
+files = { model = "model.gguf", speech_finder = "speech-finder.gguf" }
+
+[model.make]
+kind = "copy"
+
+[[model.sources]]
+file = "cohere-transcribe-2.0-nano-Q4_K_M.gguf"
+to = "model.gguf"
+url = "https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf/resolve/e964315c3683c5c767418452ccce0819f455ac11/cohere-transcribe-2.0-nano-Q4_K_M.gguf"
+sha256 = "96685bb54510d43e6cd7c729d02931a232466721cc4de3cec5d5d4f3438bcf81"
+
+[[model.sources]]
+file = "silero-vad-v6.2-F32.gguf"
+to = "speech-finder.gguf"
+url = "https://huggingface.co/handy-computer/silero-vad-v6.2-gguf/resolve/a9b2d61c20ae4ddf3644edb34969e8185a485448/silero-vad-v6.2-F32.gguf"
+sha256 = "0d871a800c420fdd5d1b17a3aea4296d1c39608f0ff4a9295eb76457eb1c88e6"
+
+[[model]]
+id = "parakeet-ultra"
+revision = 1
+name = "Parakeet Ultra"
+author = "Moondream"
+job = "listen"
+languages = ["en", "de", "fr", "es", "it", "pt", "ru", "uk", "hr", "sl", "lv", "lt", "et", "fi", "sv", "da", "nl", "pl", "cs", "sk", "hu", "ro", "bg", "el", "mt"]
+licence = "CC-BY-4.0"
+source = "https://huggingface.co/moondream/parakeet-ultra"
+origin = "https://huggingface.co/handy-computer/parakeet-ultra-gguf/tree/a1539be1b849ea7463b88343e5277b373d0c4ea9"
+changes = "4-bit Q4_K_M GGUF made by handy-computer; shipped as it is."
+extra_licences = { "LICENSE-Silero" = "MIT-Silero" }
+
+[model.engine]
+name = "transcribe.cpp"
+min_version = "0.6.0"
+type = "parakeet"
+files = { model = "model.gguf", speech_finder = "speech-finder.gguf" }
+
+[model.make]
+kind = "copy"
+
+[[model.sources]]
+file = "parakeet-ultra-Q4_K_M.gguf"
+to = "model.gguf"
+url = "https://huggingface.co/handy-computer/parakeet-ultra-gguf/resolve/a1539be1b849ea7463b88343e5277b373d0c4ea9/parakeet-ultra-Q4_K_M.gguf"
+sha256 = "c69b7a5f9071a7afd8a1818ef7ae542c386c4b01ed0cac380c19a99947646bf9"
+
+[[model.sources]]
+file = "silero-vad-v6.2-F32.gguf"
+to = "speech-finder.gguf"
+url = "https://huggingface.co/handy-computer/silero-vad-v6.2-gguf/resolve/a9b2d61c20ae4ddf3644edb34969e8185a485448/silero-vad-v6.2-F32.gguf"
+sha256 = "0d871a800c420fdd5d1b17a3aea4296d1c39608f0ff4a9295eb76457eb1c88e6"

@@ -9,7 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from conftest import copy_built_repo, run_tool
+from conftest import copy_built_repo, run_tool, tiny_gguf_model
 
 
 def load_doc(root: Path) -> dict:
@@ -426,3 +426,129 @@ def test_check_online_uses_the_list_address_and_downloads_files(built_repo: Path
         )
         assert result.returncode == 1, mode
         assert expected in result.stderr, (mode, result.stderr)
+
+
+def test_check_compares_listening_entry_with_gguf_metadata(
+    built_copy_template: Path, tmp_path: Path
+) -> None:
+    root = copy_built_repo(built_copy_template, tmp_path / "ok")
+    result = run_tool(root, "check.py")
+    assert result.returncode == 0, result.stderr
+
+    def replace_recipe(root: Path, old: str, new: str) -> None:
+        path = root / "recipes.toml"
+        text = path.read_text(encoding="utf-8")
+        assert old in text, old
+        path.write_text(text.replace(old, new, 1), encoding="utf-8")
+
+    def set_type(root: Path) -> None:
+        replace_recipe(root, 'type = "cohere_v2"', 'type = "parakeet"')
+        doc = load_doc(root)
+        next(m for m in doc["models"] if m["id"] == "tiny-nano")["engine"]["type"] = "parakeet"
+        save_doc(root, doc)
+
+    def set_languages(root: Path) -> None:
+        replace_recipe(root, 'languages = ["en", "fr", "de"]', 'languages = ["en", "fr"]')
+        doc = load_doc(root)
+        next(m for m in doc["models"] if m["id"] == "tiny-nano")["languages"] = ["en", "fr"]
+        save_doc(root, doc)
+
+    def set_licence(root: Path) -> None:
+        replace_recipe(root, 'licence = "Apache-2.0"', 'licence = "CC-BY-4.0"')
+        doc = load_doc(root)
+        next(m for m in doc["models"] if m["id"] == "tiny-nano")["licence"] = "CC-BY-4.0"
+        save_doc(root, doc)
+
+    def break_gguf(root: Path) -> None:
+        (root / "dist" / "tiny-nano" / "model.gguf").write_bytes(b"not a GGUF file")
+        update_file_entry(root, "tiny-nano", "model.gguf")
+
+    def missing_key(root: Path) -> None:
+        tiny_gguf_model(root / "dist" / "tiny-nano" / "model.gguf", "cohere_v2", None, "apache-2.0")
+        update_file_entry(root, "tiny-nano", "model.gguf")
+
+    cases = [
+        (
+            "architecture",
+            set_type,
+            "tiny-nano: model.gguf: general.architecture is 'cohere_v2', "
+            "recipe engine.type is 'parakeet'.",
+        ),
+        (
+            "languages",
+            set_languages,
+            "tiny-nano: model.gguf: general.languages is ['en', 'fr', 'de'], "
+            "recipe languages is ['en', 'fr'].",
+        ),
+        (
+            "licence",
+            set_licence,
+            "tiny-nano: model.gguf: general.license is 'apache-2.0', "
+            "recipe licence is 'CC-BY-4.0'.",
+        ),
+        ("not-gguf", break_gguf, "tiny-nano: model.gguf: not a GGUF file."),
+        (
+            "missing-key",
+            missing_key,
+            "tiny-nano: model.gguf: GGUF file has no general.languages.",
+        ),
+    ]
+    for label, mutate, expected in cases:
+        root = copy_built_repo(built_copy_template, tmp_path / label)
+        mutate(root)
+        result = run_tool(root, "check.py")
+        assert result.returncode == 1, label
+        assert expected in result.stderr, (label, result.stderr)
+
+
+ONLINE_COPY_SCRIPT = r"""
+import io
+import sys
+import urllib.request
+
+root = sys.argv[1]
+sys.path.insert(0, root + "/tools")
+import check
+
+check.RAW_LIST = "https://list.example/models.json"
+
+
+def fake(url, **kwargs):
+    if url == check.RAW_LIST:
+        return io.BytesIO(open(root + "/models.json", "rb").read())
+    if "/releases/download/" not in url:
+        raise OSError("unexpected url " + url)
+    parts = url.split("/")
+    model_id = parts[-2].rsplit("-r", 1)[0]
+    name = parts[-1]
+    return io.BytesIO(open(root + "/dist/" + model_id + "/" + name, "rb").read())
+
+
+urllib.request.urlopen = fake
+sys.exit(check.main(["--online"]))
+"""
+
+
+def test_check_online_reads_gguf_metadata(built_copy_template: Path, tmp_path: Path) -> None:
+    root = copy_built_repo(built_copy_template, tmp_path / "online")
+    ok = subprocess.run(
+        [sys.executable, "-c", ONLINE_COPY_SCRIPT, str(root)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert ok.returncode == 0, ok.stderr
+    recipes = root / "recipes.toml"
+    text = recipes.read_text(encoding="utf-8")
+    recipes.write_text(text.replace('type = "cohere_v2"', 'type = "parakeet"', 1), encoding="utf-8")
+    doc = load_doc(root)
+    next(m for m in doc["models"] if m["id"] == "tiny-nano")["engine"]["type"] = "parakeet"
+    save_doc(root, doc)
+    bad = subprocess.run(
+        [sys.executable, "-c", ONLINE_COPY_SCRIPT, str(root)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert bad.returncode == 1
+    assert "tiny-nano: model.gguf: general.architecture" in bad.stderr

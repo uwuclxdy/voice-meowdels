@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import os
 import struct
 import subprocess
 import sys
@@ -183,3 +185,91 @@ def test_write_wav_names_missing_folder(built_repo: Path, tmp_path: Path) -> Non
     assert str(missing) in result.stdout
     assert ".out.wav." not in result.stdout
     assert not missing.exists()
+
+
+FAKE_CARGO = """#!/usr/bin/env python3
+import json
+import os
+import sys
+
+with open(os.environ["FAKE_CARGO_LOG"], "w", encoding="utf-8") as log:
+    json.dump(sys.argv[1:], log)
+if os.environ.get("FAKE_CARGO_FAIL"):
+    sys.exit(3)
+print("hello from the engine")
+"""
+
+
+def test_transcribe_entry_runs_listen_example(built_copy_repo: Path, tmp_path: Path) -> None:
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    cargo = bindir / "cargo"
+    cargo.write_text(FAKE_CARGO, encoding="utf-8")
+    cargo.chmod(0o755)
+    log = tmp_path / "cargo.json"
+    env = dict(os.environ)
+    env["PATH"] = str(bindir) + os.pathsep + env.get("PATH", "")
+    env["FAKE_CARGO_LOG"] = str(log)
+    wav = tmp_path / "clip.wav"
+    wav.write_bytes(_wav_header(struct.pack("<h", 0)))
+    result = run_tool(built_copy_repo, "try.py", "tiny-nano", str(wav), env=env)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "hello from the engine"
+    model_dir = built_copy_repo / "dist" / "tiny-nano"
+    assert json.loads(log.read_text(encoding="utf-8")) == [
+        "run",
+        "--release",
+        "--example",
+        "listen",
+        "--",
+        str(model_dir / "model.gguf"),
+        str(model_dir / "speech-finder.gguf"),
+        str(wav.resolve()),
+    ]
+    result = run_tool(
+        built_copy_repo, "try.py", "tiny-ultra", str(wav), "--language", "sl", env=env
+    )
+    assert result.returncode == 0, result.stderr
+    ultra_dir = built_copy_repo / "dist" / "tiny-ultra"
+    assert json.loads(log.read_text(encoding="utf-8")) == [
+        "run",
+        "--release",
+        "--example",
+        "listen",
+        "--",
+        str(ultra_dir / "model.gguf"),
+        str(ultra_dir / "speech-finder.gguf"),
+        str(wav.resolve()),
+        "sl",
+    ]
+    env["FAKE_CARGO_FAIL"] = "1"
+    result = run_tool(built_copy_repo, "try.py", "tiny-nano", str(wav), env=env)
+    assert result.returncode == 1
+    assert "cargo run --release --example listen failed (exit 3)" in result.stderr
+    del env["FAKE_CARGO_FAIL"]
+    log.unlink()
+    missing = tmp_path / "missing.wav"
+    result = run_tool(built_copy_repo, "try.py", "tiny-nano", str(missing), env=env)
+    assert result.returncode == 1
+    assert str(missing) in result.stderr
+    assert not log.exists()
+    (built_copy_repo / "dist" / "tiny-nano" / "speech-finder.gguf").unlink()
+    result = run_tool(built_copy_repo, "try.py", "tiny-nano", str(wav), env=env)
+    assert result.returncode == 1
+    assert "speech-finder.gguf" in result.stderr
+    assert not log.exists()
+
+
+def test_language_needs_transcribe_model_and_wav(built_repo: Path, tmp_path: Path) -> None:
+    wav = tmp_path / "clip.wav"
+    wav.write_bytes(_wav_header(struct.pack("<h", 0)))
+    result = run_tool(built_repo, "try.py", "tiny-listen", str(wav), "--language", "en")
+    assert result.returncode == 2
+    assert "--language" in result.stderr
+    out = tmp_path / "out.wav"
+    result = run_tool(
+        built_repo, "try.py", "tiny-speak", "--say", "hi", "--out", str(out), "--language", "en"
+    )
+    assert result.returncode == 2
+    assert "--language" in result.stderr
+    assert not out.exists()

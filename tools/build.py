@@ -83,6 +83,11 @@ def build_parakeet(recipe: dict, cache: Path, out: Path) -> None:
     run_tool(recipe["id"], "shrink_parakeet.py", [str(cache), str(out)])
 
 
+def build_copy(recipe: dict, cache: Path, out: Path) -> None:
+    for source in recipe["sources"]:
+        shutil.copyfile(cache / source["file"], out / source["to"])
+
+
 def check_kokoro_metadata(recipe: dict, path: Path) -> None:
     import onnx
 
@@ -148,8 +153,11 @@ def build_one(recipe: dict, cache: Path, out: Path, work: Path) -> dict:
     model_id = recipe["id"]
     out.mkdir(parents=True, exist_ok=True)
     work.mkdir(parents=True, exist_ok=True)
-    if recipe["make"]["kind"] == "parakeet":
+    kind = recipe["make"]["kind"]
+    if kind == "parakeet":
         build_parakeet(recipe, cache, out)
+    elif kind == "copy":
+        build_copy(recipe, cache, out)
     else:
         build_kokoro(recipe, cache, out, work)
     add_legal(recipe, out)

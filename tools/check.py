@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import sys
 import urllib.request
@@ -12,10 +13,12 @@ from pathlib import Path
 
 from common import (
     DIST,
+    GGUF_KEYS,
     MODELS,
     RAW_LIST,
     SCHEMA,
     ToolError,
+    gguf_metadata,
     licence_bytes,
     licence_file_bytes,
     load_recipes,
@@ -28,6 +31,8 @@ from common import (
     sha256_file,
     token_symbols,
 )
+
+GGUF_HEAD = 1 << 20
 
 
 def fetch_list() -> tuple[dict, bytes]:
@@ -53,12 +58,13 @@ def parse_doc(doc: object, label: str) -> dict:
 
 
 def fetch_model_file(
-    model_id: str, name: str, url: str, keep: bool
-) -> tuple[int, str, bytes | None]:
+    model_id: str, name: str, url: str, keep: bool, head: int = 0
+) -> tuple[int, str, bytes | None, bytes]:
     options = {"timeout": 60} if url.startswith(("http://", "https://")) else {}
     digest = hashlib.sha256()
     size = 0
     chunks = []
+    prefix = bytearray()
     try:
         with urllib.request.urlopen(url, **options) as response:
             while True:
@@ -69,9 +75,30 @@ def fetch_model_file(
                 size += len(chunk)
                 if keep:
                     chunks.append(chunk)
+                if len(prefix) < head:
+                    prefix += chunk[: head - len(prefix)]
     except Exception as e:
         raise ToolError(f"{model_id}: {name}: download from {url} failed: {e}") from None
-    return size, digest.hexdigest(), b"".join(chunks) if keep else None
+    data = b"".join(chunks) if keep else None
+    return size, digest.hexdigest(), data, bytes(prefix)
+
+
+def check_gguf_fields(
+    model_id: str, name: str, recipe: dict, meta: dict, errors: list[str]
+) -> None:
+    fields = (
+        ("engine.type", "general.architecture", recipe["engine"]["type"]),
+        ("languages", "general.languages", recipe["languages"]),
+        ("licence", "general.license", recipe["licence"]),
+    )
+    for label, key, want in fields:
+        got = meta[key]
+        if key == "general.license" and isinstance(got, str):
+            same = got.lower() == want.lower()
+        else:
+            same = got == want
+        if not same:
+            errors.append(f"{model_id}: {name}: {key} is {got!r}, recipe {label} is {want!r}.")
 
 
 def check_espeak(model_id: str, path: str, seen: set[str], errors: list[str]) -> None:
@@ -99,6 +126,13 @@ def check_model(
     eng_files = engine.get("files") if isinstance(engine, dict) else None
     if not isinstance(eng_files, dict):
         eng_files = {}
+    gguf_name = recipe["engine"]["files"].get("model")
+    if (
+        recipe["engine"]["name"] != "transcribe.cpp"
+        or recipe["job"] != "listen"
+        or not isinstance(gguf_name, str)
+    ):
+        gguf_name = None
     files = entry.get("files")
     if not isinstance(files, list) or not files:
         errors.append(f"{model_id}: files missing or empty in models.json.")
@@ -151,6 +185,7 @@ def check_model(
     contents: dict[str, bytes] = {}
     actual: dict[str, Path] = {}
     real: dict[str, tuple[int, str]] = {}
+    heads: dict[str, bytes] = {}
 
     if online:
         for name, f in listed.items():
@@ -159,10 +194,14 @@ def check_model(
                 continue
             keep = name in needed or (isinstance(f.get("bytes"), int) and f["bytes"] < (8 << 20))
             try:
-                size, digest, data = fetch_model_file(model_id, name, url, keep)
+                size, digest, data, head = fetch_model_file(
+                    model_id, name, url, keep, GGUF_HEAD if name == gguf_name else 0
+                )
             except ToolError as e:
                 errors.append(str(e))
                 continue
+            if name == gguf_name:
+                heads[name] = head
             real[name] = (size, digest)
             if size != f.get("bytes"):
                 errors.append(
@@ -235,6 +274,21 @@ def check_model(
         missing = [label for label, line in notice_fields(recipe).items() if line not in lines]
         if missing:
             errors.append(f"{model_id}: NOTICE: missing {', '.join(missing)}.")
+    if gguf_name is not None:
+        try:
+            if online:
+                prefix = heads.get(gguf_name)
+                meta = gguf_metadata(io.BytesIO(prefix), GGUF_KEYS) if prefix is not None else None
+            elif gguf_name in actual:
+                with actual[gguf_name].open("rb") as f:
+                    meta = gguf_metadata(f, GGUF_KEYS)
+            else:
+                meta = None
+        except (OSError, ToolError) as e:
+            errors.append(f"{model_id}: {gguf_name}: {e}")
+        else:
+            if meta is not None:
+                check_gguf_fields(model_id, gguf_name, recipe, meta, errors)
     if isinstance(lexicon_name, str) and lexicon_name in contents and isinstance(tokens_name, str):
         tokens_text = contents.get(tokens_name, b"").decode("utf-8", errors="replace")
         symbols = token_symbols(tokens_text)
