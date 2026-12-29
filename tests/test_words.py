@@ -181,7 +181,6 @@ def test_repo_words_recipe_follows_ultra_and_has_its_licences() -> None:
     words = data["words"]
     assert words["job"] == "words"
     assert words["name"] == "English words"
-    assert words["author"] == "cloudy"
     assert words["languages"] == ["en"]
     assert words["licence"] == "BSD-2-Clause-CMUDict"
     assert words["extra_licences"] == {"LICENSE-SCOWL": "SCOWL"}

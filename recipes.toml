@@ -220,9 +220,9 @@ sha256 = "0d871a800c420fdd5d1b17a3aea4296d1c39608f0ff4a9295eb76457eb1c88e6"
 
 [[model]]
 id = "english-words"
-revision = 1
+revision = 2
 name = "English words"
-author = "cloudy"
+author = "cloudy, Claude and DeepSeek"
 job = "words"
 languages = ["en"]
 licence = "BSD-2-Clause-CMUDict"
