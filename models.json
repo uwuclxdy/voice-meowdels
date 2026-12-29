@@ -341,6 +341,219 @@
           "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/kokoro-82m-timed-r1/NOTICE"
         }
       ]
+    },
+    {
+      "id": "cohere-transcribe-2-nano",
+      "revision": 1,
+      "name": "Cohere Transcribe 2 Nano",
+      "author": "Cohere",
+      "job": "listen",
+      "languages": [
+        "en",
+        "fr",
+        "de",
+        "it",
+        "es",
+        "pt",
+        "el",
+        "nl",
+        "pl",
+        "zh",
+        "ja",
+        "ko",
+        "vi",
+        "ar"
+      ],
+      "licence": "Apache-2.0",
+      "page": "https://github.com/uwuclxdy/voice-meowdels/blob/mommy/models/cohere-transcribe-2-nano.md",
+      "bytes": 335982038,
+      "engine": {
+        "name": "transcribe.cpp",
+        "min_version": "0.6.0",
+        "type": "cohere_v2",
+        "files": {
+          "model": "model.gguf",
+          "speech_finder": "speech-finder.gguf"
+        }
+      },
+      "files": [
+        {
+          "name": "model.gguf",
+          "bytes": 334728224,
+          "sha256": "96685bb54510d43e6cd7c729d02931a232466721cc4de3cec5d5d4f3438bcf81",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/cohere-transcribe-2-nano-r1/model.gguf"
+        },
+        {
+          "name": "speech-finder.gguf",
+          "bytes": 1241056,
+          "sha256": "0d871a800c420fdd5d1b17a3aea4296d1c39608f0ff4a9295eb76457eb1c88e6",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/cohere-transcribe-2-nano-r1/speech-finder.gguf"
+        },
+        {
+          "name": "LICENSE",
+          "bytes": 11358,
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/cohere-transcribe-2-nano-r1/LICENSE"
+        },
+        {
+          "name": "LICENSE-Silero",
+          "bytes": 1075,
+          "sha256": "2e63e9a38b6e8fc0c7bc37ce174caca1862870856c6daf5697cfb785e925520b",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/cohere-transcribe-2-nano-r1/LICENSE-Silero"
+        },
+        {
+          "name": "NOTICE",
+          "bytes": 325,
+          "sha256": "3fc2d26e6d819a2563720d3cb13d747f6f0d84d0876882587e8c407185b0f55d",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/cohere-transcribe-2-nano-r1/NOTICE"
+        }
+      ]
+    },
+    {
+      "id": "parakeet-ultra",
+      "revision": 1,
+      "name": "Parakeet Ultra",
+      "author": "Moondream",
+      "job": "listen",
+      "languages": [
+        "en",
+        "de",
+        "fr",
+        "es",
+        "it",
+        "pt",
+        "ru",
+        "uk",
+        "hr",
+        "sl",
+        "lv",
+        "lt",
+        "et",
+        "fi",
+        "sv",
+        "da",
+        "nl",
+        "pl",
+        "cs",
+        "sk",
+        "hu",
+        "ro",
+        "bg",
+        "el",
+        "mt"
+      ],
+      "licence": "CC-BY-4.0",
+      "page": "https://github.com/uwuclxdy/voice-meowdels/blob/mommy/models/parakeet-ultra.md",
+      "bytes": 487541176,
+      "engine": {
+        "name": "transcribe.cpp",
+        "min_version": "0.6.0",
+        "type": "parakeet",
+        "files": {
+          "model": "model.gguf",
+          "speech_finder": "speech-finder.gguf"
+        }
+      },
+      "files": [
+        {
+          "name": "model.gguf",
+          "bytes": 486280096,
+          "sha256": "c69b7a5f9071a7afd8a1818ef7ae542c386c4b01ed0cac380c19a99947646bf9",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/parakeet-ultra-r1/model.gguf"
+        },
+        {
+          "name": "speech-finder.gguf",
+          "bytes": 1241056,
+          "sha256": "0d871a800c420fdd5d1b17a3aea4296d1c39608f0ff4a9295eb76457eb1c88e6",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/parakeet-ultra-r1/speech-finder.gguf"
+        },
+        {
+          "name": "LICENSE",
+          "bytes": 18657,
+          "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/parakeet-ultra-r1/LICENSE"
+        },
+        {
+          "name": "LICENSE-Silero",
+          "bytes": 1075,
+          "sha256": "2e63e9a38b6e8fc0c7bc37ce174caca1862870856c6daf5697cfb785e925520b",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/parakeet-ultra-r1/LICENSE-Silero"
+        },
+        {
+          "name": "NOTICE",
+          "bytes": 292,
+          "sha256": "cd0fdc1eff64dd23d82405ad70dd77d2ad359315e78069fb80968207b3d412ce",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/parakeet-ultra-r1/NOTICE"
+        }
+      ]
+    },
+    {
+      "id": "english-words",
+      "revision": 2,
+      "name": "English words",
+      "author": "cloudy, Claude and DeepSeek",
+      "job": "words",
+      "languages": [
+        "en"
+      ],
+      "licence": "BSD-2-Clause-CMUDict",
+      "page": "https://github.com/uwuclxdy/voice-meowdels/blob/mommy/models/english-words.md",
+      "bytes": 4788107,
+      "engine": {
+        "name": "tts_meowdels",
+        "min_version": "0.1.0",
+        "type": "english-words",
+        "files": {
+          "lexicon": "lexicon.bin",
+          "g2p": "g2p.bin",
+          "names": "names.tsv",
+          "shapes": "shapes.txt"
+        }
+      },
+      "files": [
+        {
+          "name": "lexicon.bin",
+          "bytes": 2098941,
+          "sha256": "8fcf63191d4a406ba6b9a3f21d26e75370203d7a59bd3950dffe4f59539a07cb",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/english-words-r2/lexicon.bin"
+        },
+        {
+          "name": "g2p.bin",
+          "bytes": 2662537,
+          "sha256": "2731fe9f8c72266da4eb7d9ab58ca0a94a2ab9d13b2a496c5f9815e6e15599fc",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/english-words-r2/g2p.bin"
+        },
+        {
+          "name": "names.tsv",
+          "bytes": 11458,
+          "sha256": "5a629ff8ae75fdc4e3ef78bf786c9decb443f57ac8614a46dc926214024737ac",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/english-words-r2/names.tsv"
+        },
+        {
+          "name": "shapes.txt",
+          "bytes": 1269,
+          "sha256": "a081671c50e799a2c075a27dee00fef16109afadc2720f44be25910699dedb8c",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/english-words-r2/shapes.txt"
+        },
+        {
+          "name": "LICENSE",
+          "bytes": 1754,
+          "sha256": "bd4ce8e44170a5f9f481310ca85c51de3c4f851a65e679b40e603b143bd3542a",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/english-words-r2/LICENSE"
+        },
+        {
+          "name": "LICENSE-SCOWL",
+          "bytes": 11758,
+          "sha256": "283326a422e29c510e2ba6805518c418ce3c35ed1fadc3eec83d2da4f6c5a055",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/english-words-r2/LICENSE-SCOWL"
+        },
+        {
+          "name": "NOTICE",
+          "bytes": 390,
+          "sha256": "7862d4f34dc272ae66d8cb4dbd41ee3d610e1507a06203ab6566e2d88f46475b",
+          "url": "https://github.com/uwuclxdy/voice-meowdels/releases/download/english-words-r2/NOTICE"
+        }
+      ]
     }
   ]
 }
