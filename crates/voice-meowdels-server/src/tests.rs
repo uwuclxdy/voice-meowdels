@@ -385,7 +385,7 @@ fn log_lines_keep_the_documented_shape() {
         "2001-09-09T01:46:40Z"
     );
     assert_eq!(
-        log::stamp(UNIX_EPOCH + Duration::from_secs(951_782_400)),
+        log::stamp(UNIX_EPOCH + Duration::from_hours(264_384)),
         "2000-02-29T00:00:00Z"
     );
     let started = log::started(18_200);
@@ -416,6 +416,12 @@ fn log_lines_keep_the_documented_shape() {
     assert_eq!(parts[1], "failed=bad_request");
 }
 
+fn changed(settings: &Settings, change: impl FnOnce(&mut Settings)) -> Settings {
+    let mut settings = settings.clone();
+    change(&mut settings);
+    settings
+}
+
 #[test]
 fn config_defaults_and_overrides() {
     let values = config::parse("model = \"/m/nano.gguf\"\nspeech_finder = \"/m/vad.gguf\"\n")
@@ -439,16 +445,14 @@ remove_stutters = true
 "#;
     let values = config::parse(text).expect("full config");
     assert_eq!(values.port, 18212);
-    assert_eq!(
-        values.settings,
-        Settings {
-            language: Some("en".into()),
-            punctuation: false,
-            spoken_quotes: false,
-            remove_uh: true,
-            remove_stutters: true,
-        }
-    );
+    let expected = changed(&Settings::default(), |settings| {
+        settings.language = Some("en".into());
+        settings.punctuation = false;
+        settings.spoken_quotes = false;
+        settings.remove_uh = true;
+        settings.remove_stutters = true;
+    });
+    assert_eq!(values.settings, expected);
 
     let values = config::parse("model = \"/m\"\nspeech_finder = \"/v\"\nlanguage = \"auto\"\n")
         .expect("auto language");
@@ -457,13 +461,8 @@ remove_stutters = true
     let values =
         config::parse("model = \"/m\"\nspeech_finder = \"/v\"\n[settings]\nremove_uh = true\n")
             .expect("partial settings");
-    assert_eq!(
-        values.settings,
-        Settings {
-            remove_uh: true,
-            ..Settings::default()
-        }
-    );
+    let expected = changed(&Settings::default(), |settings| settings.remove_uh = true);
+    assert_eq!(values.settings, expected);
 }
 
 #[test]
@@ -531,61 +530,42 @@ fn config_rejects_bad_values_with_one_sentence() {
 #[tokio::test]
 async fn form_fields_reach_settings() {
     let (fake, seen) = fake_engine(Mode::Marker);
-    let defaults = Settings {
-        language: Some("de".into()),
-        ..Settings::default()
-    };
+    let defaults = changed(&Settings::default(), |settings| {
+        settings.language = Some("de".into());
+    });
     let app = serve(fake, defaults.clone()).await;
     let port = app.port;
     let cases: Vec<FormCase> = vec![
         (vec![("file", marker_wav(1))], defaults.clone()),
         (
             vec![("file", marker_wav(2)), ("language", b"auto".to_vec())],
-            Settings {
-                language: None,
-                ..defaults.clone()
-            },
+            changed(&defaults, |settings| settings.language = None),
         ),
         (
             vec![("file", marker_wav(3)), ("language", b"en".to_vec())],
-            Settings {
-                language: Some("en".into()),
-                ..defaults.clone()
-            },
+            changed(&defaults, |settings| settings.language = Some("en".into())),
         ),
         (
             vec![("file", marker_wav(4)), ("punctuation", b"false".to_vec())],
-            Settings {
-                punctuation: false,
-                ..defaults.clone()
-            },
+            changed(&defaults, |settings| settings.punctuation = false),
         ),
         (
             vec![
                 ("file", marker_wav(5)),
                 ("spoken_quotes", b"false".to_vec()),
             ],
-            Settings {
-                spoken_quotes: false,
-                ..defaults.clone()
-            },
+            changed(&defaults, |settings| settings.spoken_quotes = false),
         ),
         (
             vec![("file", marker_wav(6)), ("remove_uh", b"true".to_vec())],
-            Settings {
-                remove_uh: true,
-                ..defaults.clone()
-            },
+            changed(&defaults, |settings| settings.remove_uh = true),
         ),
         (
             vec![
                 ("file", marker_wav(7)),
                 ("remove_stutters", b"true".to_vec()),
             ],
-            Settings {
-                remove_stutters: true,
-                ..defaults.clone()
-            },
+            changed(&defaults, |settings| settings.remove_stutters = true),
         ),
         (
             vec![

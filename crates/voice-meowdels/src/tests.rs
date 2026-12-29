@@ -529,6 +529,95 @@ fn rule_output_has_no_empty_words_and_single_spaces() {
 }
 
 #[test]
+fn filler_removal_takes_fillers_their_comma_and_hands_the_capital_on() {
+    let mut words = timed("Um, I think, uh, the changes are ready.");
+    rules::remove_fillers(&mut words);
+    assert_eq!(
+        words,
+        [
+            word("I", 200, 300),
+            word("think", 400, 500),
+            word("the", 800, 900),
+            word("changes", 1000, 1100),
+            word("are", 1200, 1300),
+            word("ready.", 1400, 1500),
+        ]
+    );
+    for (input, expected) in [
+        ("Uh, the changes", "The changes"),
+        ("uh, the changes", "the changes"),
+        ("The changes, um, are ready.", "The changes are ready."),
+        ("ER is big", "ER is big"),
+        ("um", ""),
+        ("Um.", ""),
+        ("Um. Uh.", ""),
+        ("I said, um, hello.", "I said hello."),
+        ("Uh, 3rd time's the charm.", "3rd time's the charm."),
+        ("Uh, 3pm meeting.", "3pm meeting."),
+        ("Uh, über alles.", "Über alles."),
+        ("Uh, \"hello\" there", "\"Hello\" there"),
+        ("Uh, (hello) there", "(Hello) there"),
+        ("Uh, Übung", "Übung"),
+        ("Uh oh, that is bad.", "Uh oh, that is bad."),
+        ("Uh, oh no.", "Uh, oh no."),
+        ("uh huh.", "uh huh."),
+        ("Um hum, I agree.", "Um hum, I agree."),
+        ("But, um, the", "But the"),
+        ("I think, uh, the changes", "I think the changes"),
+        ("I think uh, the", "I think, the"),
+        ("But, um the", "But, the"),
+        ("I went home, uh. Then", "I went home. Then"),
+        ("I went home uh. Then", "I went home. Then"),
+        ("I went home. Uh. Then", "I went home. Then"),
+        ("\"Uh, hello,\" she said", "\"Hello,\" she said"),
+        ("\"Uh, um. Hello,\" she said", "\"Hello,\" she said"),
+        ("She said, “uh, um, hello.”", "She said, “hello.”"),
+        ("I like (uh, big) dogs.", "I like (big) dogs."),
+        ("\"Hello, uh,\" she said", "\"Hello,\" she said"),
+        ("\"Hello, uh,\" um, she said", "\"Hello,\" she said"),
+        ("\"Hello,\" um, she said", "\"Hello,\" she said"),
+        ("\"Hello, uh\", she said", "\"Hello\", she said"),
+        ("\"Hello uh, um.\" Then", "\"Hello.\" Then"),
+        ("\"Hello. Uh.\" Then", "\"Hello.\" Then"),
+        ("I (said, um) hello.", "I (said) hello."),
+        ("She said, \"Uh, um.\" Then", "She said. Then"),
+        ("He said \"Um\" and left.", "He said and left."),
+        ("He said \"(Um) hello.\" Then", "He said \"Hello.\" Then"),
+        ("He said (Um) hello.", "He said hello."),
+        ("\"Um,\" she said", "She said"),
+        ("\"Uh oh,\" she said", "\"Uh oh,\" she said"),
+        ("'Er, yes,' he said", "'Yes,' he said"),
+        ("Get 'er done.", "Get 'er done."),
+        ("Fire 'er up.", "Fire 'er up."),
+        (
+            "Here is the thing: uh, we should go.",
+            "Here is the thing: we should go.",
+        ),
+        (
+            "Here is the thing: um. We should go.",
+            "Here is the thing: We should go.",
+        ),
+        (
+            "Here is the thing; uh, we should go.",
+            "Here is the thing; we should go.",
+        ),
+        (
+            "Here is the thing; um. We should go.",
+            "Here is the thing; We should go.",
+        ),
+    ] {
+        let mut words = timed(input);
+        rules::remove_fillers(&mut words);
+        let text = words
+            .iter()
+            .map(|word| word.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert_eq!(text, expected, "{input:?}");
+    }
+}
+
+#[test]
 fn punctuation_off_lowers_and_trims_sentence_marks() {
     for (input, expected) in [
         (

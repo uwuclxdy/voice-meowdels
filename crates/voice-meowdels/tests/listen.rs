@@ -35,11 +35,14 @@ fn sound(samples: &[f32]) -> Sound<'_> {
     }
 }
 
+fn spoken_in(language: &str) -> Settings {
+    let mut settings = Settings::default();
+    settings.language = Some(language.into());
+    settings
+}
+
 fn english() -> Settings {
-    Settings {
-        language: Some("en".into()),
-        ..Settings::default()
-    }
+    spoken_in("en")
 }
 
 #[test]
@@ -119,12 +122,8 @@ fn errors_and_a_set_token_do_not_poison_the_next_call() {
         listener.listen(bad, &english(), &cancel),
         Err(Error::Stopped)
     );
-    let unknown = Settings {
-        language: Some(String::new()),
-        ..Settings::default()
-    };
     assert_eq!(
-        listener.listen(bad, &unknown, &Cancel::new()),
+        listener.listen(bad, &spoken_in(""), &Cancel::new()),
         Err(Error::UnknownLanguage {
             code: String::new(),
             known: listener.languages().to_owned()
@@ -224,14 +223,9 @@ fn english_rules_change_speech_as_configured() {
     let quotes = voice("QUOTES_CLIP");
     let quoted = hear(&mut listener, &quotes, &english());
     println!("quoted: {}", quoted.text);
-    let lower = hear(
-        &mut listener,
-        &quotes,
-        &Settings {
-            punctuation: false,
-            ..english()
-        },
-    );
+    let mut unpunctuated = english();
+    unpunctuated.punctuation = false;
+    let lower = hear(&mut listener, &quotes, &unpunctuated);
     println!("unpunctuated: {}", lower.text);
     assert!(
         lower.text.contains("\"hello there\""),
@@ -245,14 +239,7 @@ fn english_rules_change_speech_as_configured() {
     );
     let auto = hear(&mut listener, &quotes, &Settings::default());
     println!("auto: {}", auto.text);
-    let german = hear(
-        &mut listener,
-        &quotes,
-        &Settings {
-            language: Some("de".into()),
-            ..Settings::default()
-        },
-    );
+    let german = hear(&mut listener, &quotes, &spoken_in("de"));
     println!("german: {}", german.text);
     for answer in [&auto, &german] {
         for wanted in ["quote", "unquote"] {
@@ -282,14 +269,9 @@ fn english_rules_change_speech_as_configured() {
         "plain: {}",
         plain.text
     );
-    let cleaned = hear(
-        &mut listener,
-        &stutters,
-        &Settings {
-            remove_stutters: true,
-            ..english()
-        },
-    );
+    let mut no_stutters = english();
+    no_stutters.remove_stutters = true;
+    let cleaned = hear(&mut listener, &stutters, &no_stutters);
     println!("cleaned: {}", cleaned.text);
     assert!(
         cleaned
@@ -309,14 +291,9 @@ fn english_rules_change_speech_as_configured() {
         "cleaned: {}",
         cleaned.text
     );
-    let uh_only = hear(
-        &mut listener,
-        &stutters,
-        &Settings {
-            remove_uh: true,
-            ..english()
-        },
-    );
+    let mut no_uh = english();
+    no_uh.remove_uh = true;
+    let uh_only = hear(&mut listener, &stutters, &no_uh);
     println!("uh only: {}", uh_only.text);
     assert!(
         uh_only
@@ -337,14 +314,7 @@ fn english_rules_change_speech_as_configured() {
         "verbatim: {}",
         verbatim.text
     );
-    let clean = hear(
-        &mut listener,
-        &um,
-        &Settings {
-            remove_uh: true,
-            ..english()
-        },
-    );
+    let clean = hear(&mut listener, &um, &no_uh);
     println!("clean: {}", clean.text);
     assert!(
         !clean.words.iter().any(|word| bare(&word.text) == "um"),

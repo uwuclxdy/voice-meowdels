@@ -38,10 +38,8 @@ fn listen(listener: &mut Listener, samples: &[f32], lang: &str) -> Result<Heard,
         rate: 16_000,
         channels: 1,
     };
-    let settings = Settings {
-        language: Some(lang.into()),
-        ..Settings::default()
-    };
+    let mut settings = Settings::default();
+    settings.language = Some(lang.into());
     listener.listen(sound, &settings, &Cancel::new())
 }
 

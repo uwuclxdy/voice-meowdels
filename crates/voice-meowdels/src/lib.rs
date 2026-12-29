@@ -1,8 +1,13 @@
-//! Transcribe a finished recording locally with Cohere Transcribe 2 Nano and Silero.
+//! Transcribe a finished recording locally.
+//!
+//! [`ModelList`] knows the published models, [`Store`] installs one into a folder, and
+//! [`Listener`] turns a recording into text with it. Only [`ModelList::fetch`] and
+//! [`Store::install`] go online.
 //!
 //! ```no_run
 //! use voice_meowdels::{Cancel, Device, Listener, ModelFiles, Settings, Sound};
-//! let files = ModelFiles::new("nano.gguf", "silero.gguf");
+//! // From `Store::install`, or files of your own.
+//! let files = ModelFiles::new("model.gguf", "speech-finder.gguf");
 //! let mut listener = Listener::load(&files, Device::Auto)?;
 //! let silence = Sound { samples: &[0.0; 48_000], rate: 48_000, channels: 1 };
 //! let heard = listener.listen(silence, &Settings::default(), &Cancel::new())?;
@@ -11,29 +16,36 @@
 //! ```
 
 mod audio;
+mod content;
+mod download;
+mod list;
 mod punctuation;
 mod rules;
 mod seam;
+mod store;
 #[cfg(test)]
 mod tests;
 mod words;
 
-use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Once;
+use std::{fmt, io};
 
 use transcribe_cpp::{
-    Backend, ErrorKind, Model, ModelOptions, Role, RunOptions, Session, SessionOptions,
+    Backend, ErrorKind, Feature, Model, ModelOptions, Role, RunOptions, Session, SessionOptions,
     TimestampKind, Transcript, TranscriptStyle, VadOptions, VadSession, VadSessionOptions,
 };
 
 use audio::{Recording, SECOND};
 
+pub use list::{Entry, ModelList};
+pub use store::{Installed, Progress, Store};
+
 /// Local files used to recognize words and distinguish speech from silence.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct ModelFiles {
-    /// Cohere Transcribe 2 Nano in GGUF format.
+    /// Speech-to-text model in GGUF format, such as Cohere Transcribe 2 Nano or Parakeet Ultra.
     pub model: PathBuf,
     /// Silero voice activity detector in GGUF format.
     pub speech_finder: PathBuf,
@@ -90,7 +102,18 @@ impl fmt::Debug for Sound<'_> {
 }
 
 /// Options for one recording. By default the model chooses the language and keeps fillers.
+///
+/// Later versions can add options, so start from the defaults and set what you need:
+///
+/// ```
+/// use voice_meowdels::Settings;
+///
+/// let mut settings = Settings::default();
+/// settings.language = Some("en".into());
+/// settings.remove_uh = true;
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 #[expect(
     clippy::struct_excessive_bools,
     reason = "each speech option is independent"
@@ -102,7 +125,8 @@ pub struct Settings {
     pub punctuation: bool,
     /// Interpret spoken English quotation marks. On by default.
     pub spoken_quotes: bool,
-    /// Ask Nano for clean text instead of verbatim speech. Off by default.
+    /// Remove filled pauses such as `uh` and `um`: a model's clean style, or by rule
+    /// for English. Off by default.
     pub remove_uh: bool,
     /// Remove repeated English false starts. Off by default.
     pub remove_stutters: bool,
@@ -119,6 +143,17 @@ impl Default for Settings {
         }
     }
 }
+
+/// An app that could write this would not build with the next option.
+///
+/// ```compile_fail,E0639
+/// let settings = voice_meowdels::Settings {
+///     remove_uh: true,
+///     ..voice_meowdels::Settings::default()
+/// };
+/// ```
+#[cfg(doctest)]
+struct SettingsAreOpen;
 
 /// A space-delimited part of the text, sometimes a whole sentence in Japanese or Chinese.
 #[derive(Clone, PartialEq, Eq)]
@@ -161,12 +196,12 @@ impl fmt::Debug for Heard {
     }
 }
 
-/// A one-way stop signal. Give a clone to the thread that can stop this recording.
+/// A one-way stop signal. Give a clone to the thread that can stop the call.
 #[derive(Clone, Debug, Default)]
 pub struct Cancel(transcribe_cpp::CancelToken);
 
 impl Cancel {
-    /// Make a fresh signal for one call to [`Listener::listen`].
+    /// Make a fresh signal for one call, such as [`Listener::listen`] or [`Store::install`].
     pub fn new() -> Self {
         Self::default()
     }
@@ -185,7 +220,7 @@ impl Cancel {
     }
 }
 
-/// Why the listener could not load or return a complete answer.
+/// Why a call did not give what it was asked for.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Error {
@@ -218,18 +253,51 @@ pub enum Error {
     /// Recognition failed or returned an incomplete answer.
     #[error("speech recognition failed")]
     Engine,
+    /// The model list could not be downloaded.
+    #[error("model list unreachable")]
+    ListUnreachable,
+    /// The text is not a model list.
+    #[error("invalid model list")]
+    ListInvalid,
+    /// The model list needs a newer version of this library.
+    #[error("model list too new for this version")]
+    ListTooNew,
+    /// This version cannot run the model, or its entry in the list is damaged or unsafe.
+    #[error("model entry refused")]
+    EntryRefused,
+    /// A file of a model could not be downloaded to its end.
+    #[error("cannot download {file:?}")]
+    Unreachable {
+        /// Name of the file in the list.
+        file: String,
+    },
+    /// A downloaded file is not the one in the list. It has been deleted.
+    #[error("wrong content in {file:?}")]
+    WrongFile {
+        /// Name of the file in the list.
+        file: String,
+    },
+    /// No space is left for the model.
+    #[error("disk full")]
+    DiskFull,
+    /// The folder of the models could not be read or written.
+    #[error("cannot use the model folder: {0}")]
+    Storage(io::ErrorKind),
 }
 
 /// Reusable models for one recording at a time. A listener can move between threads.
 #[derive(Debug)]
 pub struct Listener {
     finder: VadSession,
-    nano: Session,
+    recognizer: Session,
     languages: Vec<String>,
+    clean_style: bool,
 }
 
 impl Listener {
     /// Open both models and silence the native engine's process-wide diagnostics.
+    ///
+    /// Takes every model that [`ModelList::listening`] offers.
     ///
     /// # Errors
     /// Returns [`Error::DumpDir`] if `TRANSCRIBE_DUMP_DIR` is set, a file error for
@@ -250,13 +318,15 @@ impl Listener {
             Device::Rocm => Backend::Rocm,
         };
         let model = load(&files.model, backend, Role::Asr)?;
+        let clean_style = model.supports(Feature::TranscriptStyle);
         let finder = load(&files.speech_finder, Backend::Cpu, Role::Vad)?;
         Ok(Self {
             languages: model.capabilities().map_err(engine_error)?.languages,
+            clean_style,
             finder: finder
                 .vad_session_with(&VadSessionOptions { n_threads: 1 })
                 .map_err(engine_error)?,
-            nano: model
+            recognizer: model
                 .session_with(&SessionOptions {
                     n_threads: 4,
                     ..SessionOptions::default()
@@ -318,19 +388,24 @@ impl Listener {
         let options = RunOptions {
             language: settings.language.clone(),
             timestamps: TimestampKind::Word,
-            transcript_style: if settings.remove_uh {
+            transcript_style: if !self.clean_style {
+                TranscriptStyle::Default
+            } else if settings.remove_uh {
                 TranscriptStyle::Clean
             } else {
                 TranscriptStyle::Verbatim
             },
             ..RunOptions::default()
         };
-        self.nano.set_cancel_token(&cancel.0);
+        self.recognizer.set_cancel_token(&cancel.0);
         let mut words = decode(&recording, &cuts, cancel, |pcm| {
-            self.nano.run(pcm, &options)
+            self.recognizer.run(pcm, &options)
         })?;
         cancel.check()?;
         if settings.language.as_deref() == Some("en") {
+            if settings.remove_uh && !self.clean_style {
+                rules::remove_fillers(&mut words);
+            }
             rules::apply(&mut words, settings);
         }
         cancel.check()?;
@@ -389,6 +464,17 @@ fn engine_error(error: transcribe_cpp::Error) -> Error {
     match error.kind() {
         ErrorKind::Aborted => Error::Stopped,
         _ => Error::Engine,
+    }
+}
+
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "`map_err` hands the error over"
+)]
+fn storage_error(error: io::Error) -> Error {
+    match error.kind() {
+        io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => Error::DiskFull,
+        kind => Error::Storage(kind),
     }
 }
 

@@ -40,7 +40,7 @@ const MAX_START_WORDS: usize = 8;
 const MAX_ADDED_WORDS: usize = 2;
 
 /// Filler words that may sit between two copies and go with the deleted one.
-const FILLERS: &[&str] = &["uh", "um", "uhm", "er", "erm"];
+pub(crate) const FILLERS: &[&str] = &["uh", "um", "uhm", "er", "erm"];
 
 /// Articles and possessives: a phrase that ends in one was broken off.
 const ARTICLES_AND_POSSESSIVES: &[&str] = &[
