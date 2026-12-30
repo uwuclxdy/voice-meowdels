@@ -52,7 +52,7 @@ Needs the Flutter SDK, because sherpa-onnx is a Flutter plugin. Two folders have
 | folder | size | files |
 |---|---|---|
 | `model` | 89 MB | everything `kokoro-82m-timed` lists in [`models.json`](../../models.json), voice ids and checksums included |
-| `words` | 4.8 MB | `lexicon.bin`, `g2p.bin`, `names.tsv`, `shapes.txt` from [`data/`](data) |
+| `words` | 4.8 MB | `lexicon.bin`, `g2p.bin`, `names.tsv`, `shapes.txt` from [`data/`](data), or `english-words` in [`models.json`](../../models.json) |
 
 Own names go into the copied `names.tsv`, one line each. Its first lines say how.
 
