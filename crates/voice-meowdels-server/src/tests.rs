@@ -1368,13 +1368,15 @@ async fn body_memory_is_counted_while_reading() {
         let head = "POST /inference HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\
                     Content-Type: multipart/form-data; boundary=X\r\n\
                     Transfer-Encoding: chunked\r\n\r\n";
-        stream.write_all(head.as_bytes()).expect("head");
+        // In one write: the server answers and closes before it has read the whole body.
+        let mut request = head.as_bytes().to_vec();
         for chunk in body.chunks(10) {
-            write!(stream, "{:x}\r\n", chunk.len()).expect("chunk size");
-            stream.write_all(chunk).expect("chunk");
-            stream.write_all(b"\r\n").expect("chunk end");
+            write!(request, "{:x}\r\n", chunk.len()).expect("chunk size");
+            request.extend_from_slice(chunk);
+            request.extend_from_slice(b"\r\n");
         }
-        stream.write_all(b"0\r\n\r\n").expect("end");
+        request.extend_from_slice(b"0\r\n\r\n");
+        stream.write_all(&request).expect("request");
         read_reply(&mut stream)
     })
     .await
