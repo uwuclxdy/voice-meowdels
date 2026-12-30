@@ -24,7 +24,7 @@ The Rust library [`crates/voice-meowdels`](crates/voice-meowdels) reads the list
 |---|---|---|
 | `punctuation` | on | full stops, commas, question marks, capitals |
 | `spoken_quotes` | on | `quote hello unquote` becomes `"hello"`, English only |
-| `remove_uh` | off | "uh" and "um" are left out. Nano also leaves out phrases such as "you know", Ultra does it in English only |
+| `remove_uh` | off | `Short` leaves out the "uh" and "um" under 0.45 s, in English. `All` leaves out every one, and with Nano also phrases such as "you know"; with Ultra in English only |
 | `remove_stutters` | off | `for the, for the local changes` becomes `for the local changes`, English only |
 | `repair` | off | misheard words from your own list are repaired, `Clouth` becomes `clauth`, English only |
 | `live_dots` | off | live text ends in `...` during a pause |
