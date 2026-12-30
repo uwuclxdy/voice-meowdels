@@ -1,4 +1,8 @@
-"""compare.py fetches the sets, sends them to a speech server, and counts wrong words."""
+"""compare.py fetches the sets, sends them to a speech server, and counts wrong words.
+
+It runs the tool as a program.
+Its start takes most of a second: some tests here last longer.
+"""
 
 from __future__ import annotations
 

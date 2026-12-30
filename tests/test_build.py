@@ -1,4 +1,8 @@
-"""build.py keeps dist/ and models.json whole through failures and revisions."""
+"""build.py keeps dist/ and models.json whole through failures and revisions.
+
+It runs the tool and its shrink scripts as programs.
+Their start takes most of a second: some tests here last longer.
+"""
 
 from __future__ import annotations
 

@@ -1,4 +1,8 @@
-"""try.py refuses timed and bad usage, names missing files, and writes valid WAV."""
+"""try.py refuses timed and bad usage, names missing files, and writes valid WAV.
+
+It runs the tool as a program.
+Its start takes most of a second: some tests here last longer.
+"""
 
 from __future__ import annotations
 

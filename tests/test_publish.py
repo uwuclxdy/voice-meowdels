@@ -1,4 +1,8 @@
-"""publish.py refuses unsafe states and rolls back a failed release."""
+"""publish.py refuses unsafe states and rolls back a failed release.
+
+It runs real git commands and the tool as programs.
+Their start takes most of a second: some tests here last longer.
+"""
 
 from __future__ import annotations
 

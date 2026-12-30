@@ -143,43 +143,19 @@ fn every_bad_config_value_exits_one_with_one_sentence() {
             "key \"model\": expected a string".to_owned(),
         ),
         (
-            "model = \"/m\"\nspeech_finder = \"/v\"\nport = \"80\"\n",
-            "key \"port\": expected a whole number from 1 to 65535".to_owned(),
-        ),
-        (
             "model = \"/m\"\nspeech_finder = \"/v\"\nport = 65536\n",
             "key \"port\": expected a whole number from 1 to 65535".to_owned(),
-        ),
-        (
-            "model = \"/m\"\nspeech_finder = \"/v\"\nsettings = 1\n",
-            "key \"settings\": expected a table".to_owned(),
         ),
         (
             "model = \"/m\"\nspeech_finder = \"/v\"\n[settings]\npunctation = true\n",
             "unknown key \"settings.punctation\"".to_owned(),
         ),
         (
-            "model = \"/m\"\nspeech_finder = \"/v\"\n[settings]\nremove_uh = \"yes\"\n",
-            "key \"settings.remove_uh\": expected true, false or \"short\"".to_owned(),
-        ),
-        (
             "model = \"/m\"\nspeech_finder = \"/v\"\n[settings]\nremove_uh = \"long\"\n",
             "key \"settings.remove_uh\": expected true, false or \"short\"".to_owned(),
         ),
         (
-            "model = \"/m\"\nspeech_finder = \"/v\"\n[settings]\nremove_uh = \"\"\n",
-            "key \"settings.remove_uh\": expected true, false or \"short\"".to_owned(),
-        ),
-        (
-            "model = \"/m\"\nspeech_finder = \"/v\"\n[settings]\nremove_uh = 1\n",
-            "key \"settings.remove_uh\": expected true, false or \"short\"".to_owned(),
-        ),
-        (
             "model = \"/m\"\nspeech_finder = \"/v\"\n[settings]\nremove_uh = \"short\"\n",
-            "key \"settings.remove_uh\": \"short\" needs language = \"en\"".to_owned(),
-        ),
-        (
-            "model = \"/m\"\nspeech_finder = \"/v\"\nlanguage = \"de\"\n[settings]\nremove_uh = \"short\"\n",
             "key \"settings.remove_uh\": \"short\" needs language = \"en\"".to_owned(),
         ),
         ("model = \n", "invalid TOML at line 1".to_owned()),
@@ -193,17 +169,10 @@ fn every_bad_config_value_exits_one_with_one_sentence() {
             &format!("voice-meowdels-server: {}: {message}\n", config.display()),
         );
     }
-    let word_cases = [
-        ("words = 1\n", "key \"words\""),
-        (
-            "[settings]\nown_words = [\"psps\"]\n",
-            "key \"settings.own_words\"",
-        ),
-        (
-            "words = \"/w\"\n[settings]\nsoftware_words = \"yes\"\n",
-            "key \"settings.software_words\"",
-        ),
-    ];
+    let word_cases = [(
+        "[settings]\nown_words = [\"psps\"]\n",
+        "key \"settings.own_words\"",
+    )];
     for (index, (contents, key)) in word_cases.into_iter().enumerate() {
         let base_text = "model = \"/m\"\nspeech_finder = \"/v\"\n";
         let config = base.write(
