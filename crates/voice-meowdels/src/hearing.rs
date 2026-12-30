@@ -136,69 +136,6 @@ impl Listener {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    #[expect(
-        clippy::single_range_in_vec_init,
-        reason = "the speaker is heard in one stretch"
-    )]
-    fn sound_behind_the_last_speech_is_confirmed_once_it_outlasts_a_rest() {
-        let second = SECOND;
-        let loud = [0..second];
-        let check = |pcm: &[f32],
-                     speech: &mut Vec<Range<usize>>,
-                     expected: &[Range<usize>],
-                     calls: usize| {
-            let mut made = 0;
-            let find = |pause: &[f32]| -> Result<Vec<Range<usize>>, Error> {
-                made += 1;
-                assert!(pause.len() >= second, "a rest or a longer pause");
-                Ok(vec![second / 2..second])
-            };
-            confirm_pauses(pcm, speech, &Cancel::new(), find).unwrap();
-            assert_eq!(speech, expected);
-            assert_eq!(made, calls);
-        };
-        // One second behind the last speech and not digital silence: found with fresh state.
-        let mut quiet = vec![1.0; 2 * second];
-        quiet[second..second + second / 10].fill(0.0);
-        quiet[second + second / 10..].fill(0.1);
-        check(
-            &quiet,
-            &mut loud.to_vec(),
-            &[0..second, second + second / 2..2 * second],
-            1,
-        );
-        // A rest or less, or digital silence: the finder does not run.
-        check(
-            &vec![1.0; second + second / 2],
-            &mut loud.to_vec(),
-            &loud,
-            0,
-        );
-        let mut silent = vec![1.0; 2 * second];
-        silent[second..].fill(0.0);
-        check(&silent, &mut loud.to_vec(), &loud, 0);
-        // A pause that would be shortened is still confirmed.
-        let mut gap = vec![0.1; 8 * second];
-        gap[7 * second..].fill(1.0);
-        let mut speech = vec![0..second, 7 * second..8 * second];
-        check(
-            &gap,
-            &mut speech,
-            &[
-                0..second,
-                second + second / 2..2 * second,
-                7 * second..8 * second,
-            ],
-            1,
-        );
-    }
-}
-
 /// The listening model: hears a piece, and rates how well spellings fit the sound between two
 /// times of the piece it heard last.
 pub(crate) trait Model {
@@ -298,5 +235,68 @@ impl Pieces {
             }
             Err(error) => Err(engine_error(error)),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[expect(
+        clippy::single_range_in_vec_init,
+        reason = "the speaker is heard in one stretch"
+    )]
+    fn sound_behind_the_last_speech_is_confirmed_once_it_outlasts_a_rest() {
+        let second = SECOND;
+        let loud = [0..second];
+        let check = |pcm: &[f32],
+                     speech: &mut Vec<Range<usize>>,
+                     expected: &[Range<usize>],
+                     calls: usize| {
+            let mut made = 0;
+            let find = |pause: &[f32]| -> Result<Vec<Range<usize>>, Error> {
+                made += 1;
+                assert!(pause.len() >= second, "a rest or a longer pause");
+                Ok(vec![second / 2..second])
+            };
+            confirm_pauses(pcm, speech, &Cancel::new(), find).unwrap();
+            assert_eq!(speech, expected);
+            assert_eq!(made, calls);
+        };
+        // One second behind the last speech and not digital silence: found with fresh state.
+        let mut quiet = vec![1.0; 2 * second];
+        quiet[second..second + second / 10].fill(0.0);
+        quiet[second + second / 10..].fill(0.1);
+        check(
+            &quiet,
+            &mut loud.to_vec(),
+            &[0..second, second + second / 2..2 * second],
+            1,
+        );
+        // A rest or less, or digital silence: the finder does not run.
+        check(
+            &vec![1.0; second + second / 2],
+            &mut loud.to_vec(),
+            &loud,
+            0,
+        );
+        let mut silent = vec![1.0; 2 * second];
+        silent[second..].fill(0.0);
+        check(&silent, &mut loud.to_vec(), &loud, 0);
+        // A pause that would be shortened is still confirmed.
+        let mut gap = vec![0.1; 8 * second];
+        gap[7 * second..].fill(1.0);
+        let mut speech = vec![0..second, 7 * second..8 * second];
+        check(
+            &gap,
+            &mut speech,
+            &[
+                0..second,
+                second + second / 2..2 * second,
+                7 * second..8 * second,
+            ],
+            1,
+        );
     }
 }
