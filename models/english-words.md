@@ -1,6 +1,6 @@
 # English words
 
-How English words sound, for [`tts_meowdels`](../packages/tts_meowdels). 4.8 MB.
+How English words sound, for [`tts_meowdels`](../packages/tts_meowdels) and for own words in the Rust library. 4.8 MB.
 
 | file | holds |
 |---|---|
@@ -19,8 +19,8 @@ Words read right:
 
 ## Know before you use it
 
-- Own names go into the copied `names.tsv`, one line each. Its first lines say how.
-- The copy no longer has its checksum in `models.json` then.
+- `tts_meowdels`: own names go into the copied `names.tsv`, one line each. Its first lines say how. The copy no longer has its checksum in `models.json` then.
+- Rust library: own words are a setting, the files stay as they are.
 
 ## Source
 

@@ -26,6 +26,8 @@ The Rust library [`crates/voice-meowdels`](crates/voice-meowdels) reads the list
 | `spoken_quotes` | on | `quote hello unquote` becomes `"hello"`, English only |
 | `remove_uh` | off | "uh" and "um" are left out. Nano also leaves out phrases such as "you know", Ultra does it in English only |
 | `remove_stutters` | off | `for the, for the local changes` becomes `for the local changes`, English only |
+| `repair` | off | misheard words from your own list are repaired, `Clouth` becomes `clauth`, English only |
+| `live_dots` | off | live text ends in `...` during a pause |
 
 ```rust
 use voice_meowdels::{Cancel, Device, Listener, ModelList, Settings, Sound, Store};
@@ -41,7 +43,39 @@ let sound = Sound { samples, rate: 16_000, channels: 1 };
 println!("{}", listener.listen(sound, &Settings::default(), &cancel)?.text);
 ```
 
-`voice-meowdels-server` is a local server with that library. It answers like a whisper server, at `/inference` and `/v1/audio/transcriptions`.
+### Live text
+
+`Listener::live` gives text while somebody speaks: `fixed` no longer changes, `open` still can. `finish` gives the same text as a finished recording.
+
+```rust
+let (microphone, mut live) = listener.live(48_000, 2, &settings)?;
+microphone.push(samples)?;       // on the recording thread
+let text = live.look(&cancel)?;  // as often as the app likes
+let heard = live.finish(&cancel)?;
+```
+
+### Own words
+
+```rust
+let words = Words::open("english-words")?;
+let own = [OwnWord::new("psps"), OwnWord::said_like("clauth", "cloth")];
+settings.repair = Some(words.list(&own, Software::On)?);
+```
+
+`Software::On` adds 168 software words, such as `DeepSeek`, `YAML` and `worktree`. `Store::install_words` installs the word files.
+
+### Server
+
+`voice-meowdels-server` is a local server with that library. It answers like a whisper server, at `/inference` and `/v1/audio/transcriptions`. Own words go into its configuration:
+
+```toml
+language = "en"
+words = "/path/english-words"
+
+[settings]
+own_words = ["psps", { word = "clauth", sounds_like = "cloth" }]
+software_words = true
+```
 
 ## Text to speech
 
