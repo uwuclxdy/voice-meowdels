@@ -17,20 +17,23 @@ pub(crate) struct Config {
     pub(crate) source: String,
 }
 
-/// The word lists a request picks from with `software_words`.
+/// The word lists a request picks from with `software_words` and `own_words`.
 #[derive(Clone, Debug)]
 pub(crate) struct WordLists {
     pub(crate) off: WordList,
     pub(crate) on: WordList,
+    pub(crate) software_only: WordList,
+    pub(crate) software: bool,
 }
 
 impl WordLists {
-    /// The list for a request that says whether software words join the own words.
-    pub(crate) fn pick(&self, software: bool) -> WordList {
-        if software {
-            self.on.clone()
-        } else {
-            self.off.clone()
+    /// The list for a request's `own_words` and `software_words` switches.
+    pub(crate) fn pick(&self, own: bool, software: bool) -> Option<WordList> {
+        match (own, software) {
+            (true, false) => Some(self.off.clone()),
+            (true, true) => Some(self.on.clone()),
+            (false, true) => Some(self.software_only.clone()),
+            (false, false) => None,
         }
     }
 }
@@ -111,18 +114,25 @@ pub(crate) fn read() -> Result<Config, StartError> {
         Some(words) => {
             let loaded = Words::open(&words.folder)
                 .map_err(|error| StartError::at(&source, word_error(&error)))?;
-            let off = loaded
-                .list(&words.own, Software::Off)
-                .map_err(|error| StartError::at(&source, word_error(&error)))?;
-            let on = loaded
-                .list(&words.own, Software::On)
-                .map_err(|error| StartError::at(&source, word_error(&error)))?;
+            let list = |own: &[OwnWord], software: Software| {
+                loaded
+                    .list(own, software)
+                    .map_err(|error| StartError::at(&source, word_error(&error)))
+            };
+            let off = list(&words.own, Software::Off)?;
+            let on = list(&words.own, Software::On)?;
+            let software_only = list(&[], Software::On)?;
             settings.repair = Some(if words.software {
                 on.clone()
             } else {
                 off.clone()
             });
-            Some(WordLists { off, on })
+            Some(WordLists {
+                off,
+                on,
+                software_only,
+                software: words.software,
+            })
         }
     };
     Ok(Config {

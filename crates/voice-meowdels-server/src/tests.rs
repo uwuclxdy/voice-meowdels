@@ -420,7 +420,18 @@ fn word_lists() -> (config::WordLists, PathBuf) {
     let on = words
         .list(&own, voice_meowdels::Software::On)
         .expect("on list");
-    (config::WordLists { off, on }, folder)
+    let software_only = words
+        .list(&[], voice_meowdels::Software::On)
+        .expect("software list");
+    (
+        config::WordLists {
+            off,
+            on,
+            software_only,
+            software: false,
+        },
+        folder,
+    )
 }
 
 #[test]
@@ -851,6 +862,66 @@ async fn software_words_field_picks_the_list_and_hides_words() {
     drop(std::fs::remove_dir_all(&folder));
 }
 
+#[tokio::test]
+async fn own_words_field_switches_the_persons_words() {
+    let (lists, folder) = word_lists();
+    let with_software = config::WordLists {
+        software: true,
+        ..lists.clone()
+    };
+    let (fake, seen) = fake_engine(Mode::Marker);
+    let defaults = changed(&Settings::default(), |settings| {
+        settings.repair = Some(lists.on.clone());
+    });
+    let app = serve_words(fake, defaults.clone(), with_software).await;
+    let port = app.port;
+    let cases = [
+        (vec![], settings_repair(&defaults, lists.on.clone())),
+        (
+            vec![("own_words", b"true".to_vec())],
+            settings_repair(&defaults, lists.on.clone()),
+        ),
+        (
+            vec![("own_words", b"false".to_vec())],
+            settings_repair(&defaults, lists.software_only.clone()),
+        ),
+        (
+            vec![
+                ("own_words", b"false".to_vec()),
+                ("software_words", b"false".to_vec()),
+            ],
+            changed(&defaults, |settings| settings.repair = None),
+        ),
+        (
+            vec![
+                ("software_words", b"false".to_vec()),
+                ("own_words", b"false".to_vec()),
+            ],
+            changed(&defaults, |settings| settings.repair = None),
+        ),
+        (
+            vec![
+                ("own_words", b"true".to_vec()),
+                ("software_words", b"false".to_vec()),
+            ],
+            settings_repair(&defaults, lists.off.clone()),
+        ),
+    ];
+    for (index, (extra, expected)) in cases.into_iter().enumerate() {
+        let mut fields = vec![(
+            "file",
+            marker_wav(i16::try_from(index + 1).expect("sample")),
+        )];
+        fields.extend(extra);
+        let reply = post(port, "/inference", fields).await;
+        assert_eq!(reply.status, 200, "case {index}: {}", reply.text());
+        let entries = seen.entries();
+        assert_eq!(entries.len(), index + 1);
+        assert_eq!(entries[index].0, expected, "case {index}");
+    }
+    drop(std::fs::remove_dir_all(&folder));
+}
+
 fn settings_repair(base: &Settings, repair: voice_meowdels::WordList) -> Settings {
     changed(base, |settings| settings.repair = Some(repair))
 }
@@ -1021,6 +1092,19 @@ async fn every_refusal_is_one_sentence_json() {
     assert_eq!(reply.status, 400, "{}", reply.text());
     assert!(!reply.text().contains("yes"));
     assert!(reply.text().contains("software_words"), "{}", reply.text());
+
+    let reply = post(
+        port,
+        "/inference",
+        vec![("file", marker_wav(1)), ("own_words", b"yes".to_vec())],
+    )
+    .await;
+    assert_json(
+        &reply,
+        400,
+        r#"{"error":"own_words must be true or false"}"#,
+    );
+    assert!(!reply.text().contains("yes"));
 
     let reply = post(
         port,

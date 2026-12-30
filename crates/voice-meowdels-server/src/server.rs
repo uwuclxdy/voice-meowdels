@@ -279,6 +279,8 @@ async fn handle<E: Engine + 'static>(
         return guard.fail(StatusCode::BAD_REQUEST, FORM_ERROR, "bad_request");
     };
     let mut settings = defaults.clone();
+    let mut own_words = true;
+    let mut software_words = words.as_ref().is_some_and(|lists| lists.software);
     let mut output = Format::Json;
     let mut wav = None;
     loop {
@@ -319,7 +321,8 @@ async fn handle<E: Engine + 'static>(
                 };
             }
             Some(
-                name @ ("punctuation" | "spoken_quotes" | "remove_stutters" | "software_words"),
+                name @ ("punctuation" | "spoken_quotes" | "remove_stutters" | "software_words"
+                | "own_words"),
             ) => {
                 let flag = match value.as_ref() {
                     b"true" => true,
@@ -333,17 +336,17 @@ async fn handle<E: Engine + 'static>(
                     "punctuation" => settings.punctuation = flag,
                     "spoken_quotes" => settings.spoken_quotes = flag,
                     "remove_stutters" => settings.remove_stutters = flag,
-                    _ => {
-                        if let Some(words) = &words {
-                            settings.repair = Some(words.pick(flag));
-                        }
-                    }
+                    "software_words" => software_words = flag,
+                    _ => own_words = flag,
                 }
             }
             _ => {}
         }
     }
     drop(form);
+    if let Some(lists) = &words {
+        settings.repair = lists.pick(own_words, software_words);
+    }
     let Some(wav) = wav else {
         return guard.fail(StatusCode::BAD_REQUEST, FILE_ERROR, "bad_request");
     };
