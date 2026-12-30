@@ -3,34 +3,18 @@
 //! Each LISTS/*.jsonl contains `set`, `lang`, and `wav`; WAVS/set holds the named files.
 //! The CLI mode uses `/dev/stdin` for the path list. No recording or answer is saved.
 
+mod clips;
+
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::{env, fs};
 
 use anyhow::{Context, Result, ensure};
+use clips::{Clip, shared};
 use serde::Deserialize;
 use transcribe_cpp::{Model, VadOptions, VadSession, VadSessionOptions};
 use voice_meowdels::{Cancel, Device, Error, Heard, Listener, ModelFiles, Settings, Sound};
-
-#[derive(Deserialize)]
-struct Clip {
-    set: String,
-    lang: String,
-    wav: PathBuf,
-}
-
-impl Clip {
-    fn samples(&self) -> Result<Vec<f32>> {
-        let reader = hound::WavReader::open(&self.wav)?;
-        let spec = reader.spec();
-        ensure!((spec.channels, spec.sample_rate, spec.bits_per_sample) == (1, 16_000, 16));
-        Ok(reader
-            .into_samples::<i16>()
-            .map(|s| s.map(|v| f32::from(v) / 32_768.0))
-            .collect::<hound::Result<_>>()?)
-    }
-}
 
 fn listen(listener: &mut Listener, samples: &[f32], lang: &str) -> Result<Heard, Error> {
     let sound = Sound {
@@ -135,10 +119,7 @@ fn main() -> Result<()> {
         if path.extension().is_none_or(|ext| ext != "jsonl") {
             continue;
         }
-        let mut clips = fs::read_to_string(&path)?
-            .lines()
-            .map(serde_json::from_str)
-            .collect::<Result<Vec<Clip>, _>>()?;
+        let mut clips = Clip::all(&path)?;
         let first = clips.first().context("empty list")?;
         let set = first.set.clone();
         ensure!(clips.iter().all(|c| c.lang == first.lang && c.set == set));
@@ -169,7 +150,7 @@ fn main() -> Result<()> {
             }
         } else if set == "silence" || set == "fleurs-sl" {
             for c in clips {
-                let answer = listen(&mut listener, &c.samples()?, &c.lang);
+                let answer = listen(&mut listener, &c.read()?.plain()?, &c.lang);
                 if set == "silence" {
                     ensure!(answer? == Heard::default());
                     silent += 1;
@@ -183,7 +164,7 @@ fn main() -> Result<()> {
         } else {
             for (clip, bare) in clips.iter().zip(baseline(mode, model, &clips)?) {
                 ensure!(clip.wav == bare.file && bare.error.is_none());
-                let pcm = clip.samples()?;
+                let pcm = clip.read()?.plain()?;
                 let heard = listen(&mut listener, &pcm, &clip.lang)?;
                 speech += 1;
                 if bare.text.trim() != heard.text {
@@ -218,24 +199,6 @@ fn words(text: &str) -> Vec<String> {
         .collect()
 }
 
-// Longest common subsequence: each occurrence can match once and order matters.
-fn retained(expected: &[String], actual: &[String]) -> usize {
-    let mut counts = vec![0; actual.len() + 1];
-    for word in expected {
-        let mut prior = 0;
-        for (i, found) in actual.iter().enumerate() {
-            let score = if word == found {
-                prior + 1
-            } else {
-                counts[i].max(counts[i + 1])
-            };
-            prior = counts[i + 1];
-            counts[i + 1] = score;
-        }
-    }
-    counts[actual.len()]
-}
-
 fn joined(listener: &mut Listener, clips: &[Clip]) -> Result<(usize, usize, usize)> {
     let mut pcm = Vec::new();
     let mut alone = Vec::new();
@@ -243,7 +206,7 @@ fn joined(listener: &mut Listener, clips: &[Clip]) -> Result<(usize, usize, usiz
         if !pcm.is_empty() {
             pcm.extend(std::iter::repeat_n(0.0, 6400));
         }
-        let audio = c.samples()?;
+        let audio = c.read()?.plain()?;
         let reference = words(&listen(listener, &audio, &c.lang)?.text);
         ensure!(!reference.is_empty());
         alone.push(reference);
@@ -253,7 +216,7 @@ fn joined(listener: &mut Listener, clips: &[Clip]) -> Result<(usize, usize, usiz
     let text = words(&listen(listener, &pcm, &clips[0].lang)?.text);
     let (mut losses, mut missing, mut doubled) = (0, 0, 0);
     for (c, reference) in clips.iter().zip(alone) {
-        let kept = retained(&reference, &text);
+        let kept = shared(&reference, &text).len();
         let copies = text
             .windows(reference.len())
             .filter(|w| *w == reference)

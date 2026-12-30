@@ -5,7 +5,9 @@ use std::path::PathBuf;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use voice_meowdels::{Cancel, Device, Error, Heard, Listener, ModelFiles, Settings, Sound};
+use voice_meowdels::{
+    Cancel, Device, Error, Heard, Listener, ModelFiles, OwnWord, Settings, Software, Sound, Words,
+};
 
 fn files() -> ModelFiles {
     ModelFiles::new(
@@ -208,6 +210,29 @@ fn hear(listener: &mut Listener, clip: &(Vec<f32>, u32), settings: &Settings) ->
             &Cancel::new(),
         )
         .expect("listening succeeds")
+}
+
+#[test]
+#[ignore = "needs NANO_MODEL, SPEECH_FINDER, WORDS_DATA and CLOUTH_CLIP, a computer voice that says Clouth"]
+fn own_words_are_repaired_in_english_alone() {
+    let mut listener = Listener::load(&files(), Device::Auto).unwrap();
+    let words = Words::open(env::var_os("WORDS_DATA").expect("set WORDS_DATA")).unwrap();
+    let own = [OwnWord::said_like("clauth", "clowth")];
+    let list = words.list(&own, Software::Off).unwrap();
+    let clip = voice("CLOUTH_CLIP");
+    for (settings, repairs) in [
+        (english(), true),
+        (spoken_in("de"), false),
+        (Settings::default(), false),
+    ] {
+        let mut repaired = settings.clone();
+        repaired.repair = Some(list.clone());
+        let before = hear(&mut listener, &clip, &settings);
+        let after = hear(&mut listener, &clip, &repaired);
+        println!("{} -> {}", before.text, after.text);
+        assert_eq!(after.text.contains("clauth"), repairs);
+        assert_eq!(after != before, repairs);
+    }
 }
 
 fn bare(word: &str) -> String {

@@ -1108,7 +1108,7 @@ mod tests {
                 saw_sentence_label += 1;
             }
             let output = stutters(&input);
-            crate::rules::check_rule(&input, &output, crate::rules::apply_stutters);
+            crate::rules::check_times(&input, &output, crate::rules::apply_stutters);
             let chars: Vec<char> = input.chars().collect();
             let words = own_words(&chars);
             let out_chars: Vec<char> = output.chars().collect();

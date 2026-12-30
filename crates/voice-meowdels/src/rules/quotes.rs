@@ -44,12 +44,18 @@ pub(crate) fn spoken_quotes(text: &str) -> String {
 /// Runs [`spoken_quotes`] and reports, for each character of the result, the
 /// character index in `text` it came from; inserted marks have none.
 pub(crate) fn spoken_quotes_with_sources(text: &str) -> (String, Vec<Option<usize>>) {
+    let (out, _) = run(text);
+    (out.text, out.sources)
+}
+
+/// The character at which the opening command begins that `text` never closes.
+pub(crate) fn waiting(text: &str) -> Option<usize> {
+    run(text).1.map(|open| open.start)
+}
+
+fn run(text: &str) -> (Output, Option<Command>) {
     let chars: Vec<char> = text.chars().collect();
     let commands = commands(&chars);
-    if commands.is_empty() {
-        return (text.to_string(), (0..chars.len()).map(Some).collect());
-    }
-
     let mut out = Output::new(text.len());
     let mut pos = 0;
     let mut pending: Option<Command> = None;
@@ -129,11 +135,8 @@ pub(crate) fn spoken_quotes_with_sources(text: &str) -> (String, Vec<Option<usiz
             }
         }
     }
-    match pending {
-        Some(open) => out.copy(&chars, open.start..chars.len()),
-        None => out.copy(&chars, pos..chars.len()),
-    }
-    (out.text, out.sources)
+    out.copy(&chars, pending.map_or(pos, |open| open.start)..chars.len());
+    (out, pending)
 }
 
 struct Output {

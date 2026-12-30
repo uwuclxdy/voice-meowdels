@@ -1,0 +1,8 @@
+tokio serde SQLite YAML JSON TOML regex Rust cargo clippy rustc rustfmt rustup crate tauri axum ratatui wasm Vulkan CUDA
+PyTorch NumPy pytest ruff uv pyright mypy FastAPI Flask Django Pydantic asyncio Jupyter pandas ONNX sherpa Whisper Parakeet Kokoro Ollama llama Qwen
+Flutter Dart Kotlin Gradle Android Riverpod widget WebSocket webhook OAuth JWT CORS CSRF GraphQL gRPC protobuf Redis Postgres MySQL MongoDB Kafka RabbitMQ
+Docker Kubernetes kubectl Helm Terraform Ansible nginx systemd journalctl tmux zellij Neovim Vim Emacs VS-Code Wayland Hyprland pacman AUR
+GitHub GitLab git rebase repo monorepo worktree submodule changelog README linter ESLint Prettier Vite Vitest webpack Tailwind Svelte React Next.js Node.js npm pnpm Bun Deno TypeScript JavaScript
+markdown navbar frontend backend middleware sudo grep grepped ripgrep curl cron daemon mutex enum struct tuple async await boolean symlink namespace localhost
+stdin stdout stderr LLM GPT MCP CLI TUI GUI API SDK CI SSH VPN DNS CPU GPU codec
+Anthropic OpenAI Gemini Codex Cursor Copilot Opus Sonnet Haiku Supabase Firebase Vercel Cloudflare Netlify Figma Jira Discord Reddit

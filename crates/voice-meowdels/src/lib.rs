@@ -1,8 +1,9 @@
-//! Transcribe a finished recording locally.
+//! Turn speech into text locally.
 //!
 //! [`ModelList`] knows the published models, [`Store`] installs one into a folder, and
-//! [`Listener`] turns a recording into text with it. Only [`ModelList::fetch`] and
-//! [`Store::install`] go online.
+//! [`Listener`] turns a recording into text with it, or gives text while a person speaks
+//! ([`Listener::live`]). [`Words`] spells a person's own words right. Only [`ModelList::fetch`]
+//! and the installs of [`Store`] go online.
 //!
 //! ```no_run
 //! use voice_meowdels::{Cancel, Device, Listener, ModelFiles, Settings, Sound};
@@ -18,11 +19,19 @@
 mod audio;
 mod content;
 mod download;
+mod g2p;
+#[cfg(test)]
+mod golden_tests;
+mod hearing;
 mod list;
+mod live;
 mod punctuation;
+mod repair;
 mod rules;
 mod seam;
+mod sounds;
 mod store;
+mod stretches;
 #[cfg(test)]
 mod tests;
 mod words;
@@ -32,13 +41,13 @@ use std::sync::Once;
 use std::{fmt, io};
 
 use transcribe_cpp::{
-    Backend, ErrorKind, Feature, Model, ModelOptions, Role, RunOptions, Session, SessionOptions,
-    TimestampKind, Transcript, TranscriptStyle, VadOptions, VadSession, VadSessionOptions,
+    Backend, ErrorKind, Feature, Model, ModelOptions, Role, Session, SessionOptions, VadSession,
+    VadSessionOptions,
 };
 
-use audio::{Recording, SECOND};
-
 pub use list::{Entry, ModelList};
+pub use live::{Live, LiveText, Microphone};
+pub use repair::{OwnWord, Software, WordList, Words};
 pub use store::{Installed, Progress, Store};
 
 /// Local files used to recognize words and distinguish speech from silence.
@@ -130,6 +139,16 @@ pub struct Settings {
     pub remove_uh: bool,
     /// Remove repeated English false starts. Off by default.
     pub remove_stutters: bool,
+    /// Repair misheard words from this list. Off by default.
+    pub repair: Option<WordList>,
+    /// End the open live text in `...` during a pause. Off by default.
+    pub live_dots: bool,
+}
+
+impl Settings {
+    fn is_english(&self) -> bool {
+        self.language.as_deref() == Some("en")
+    }
 }
 
 impl Default for Settings {
@@ -140,6 +159,8 @@ impl Default for Settings {
             spoken_quotes: true,
             remove_uh: false,
             remove_stutters: false,
+            repair: None,
+            live_dots: false,
         }
     }
 }
@@ -250,6 +271,9 @@ pub enum Error {
     /// The caller requested cancellation.
     #[error("stopped")]
     Stopped,
+    /// The live call has given its text, is finishing, or is gone.
+    #[error("live call closed")]
+    Closed,
     /// Recognition failed or returned an incomplete answer.
     #[error("speech recognition failed")]
     Engine,
@@ -283,6 +307,15 @@ pub enum Error {
     /// The folder of the models could not be read or written.
     #[error("cannot use the model folder: {0}")]
     Storage(io::ErrorKind),
+    /// A word file is missing, cut or not a word file.
+    #[error("invalid word files {0:?}")]
+    InvalidWords(PathBuf),
+    /// An own word is empty, too long, has too many parts or signs, or sounds too short.
+    #[error("own word {index} refused")]
+    OwnWordRefused {
+        /// Place of the word in the list.
+        index: usize,
+    },
 }
 
 /// Reusable models for one recording at a time. A listener can move between threads.
@@ -292,6 +325,7 @@ pub struct Listener {
     recognizer: Session,
     languages: Vec<String>,
     clean_style: bool,
+    spelling_scores: bool,
 }
 
 impl Listener {
@@ -319,10 +353,12 @@ impl Listener {
         };
         let model = load(&files.model, backend, Role::Asr)?;
         let clean_style = model.supports(Feature::TranscriptStyle);
+        let spelling_scores = model.supports(Feature::SpellingScores);
         let finder = load(&files.speech_finder, Backend::Cpu, Role::Vad)?;
         Ok(Self {
             languages: model.capabilities().map_err(engine_error)?.languages,
             clean_style,
+            spelling_scores,
             finder: finder
                 .vad_session_with(&VadSessionOptions { n_threads: 1 })
                 .map_err(engine_error)?,
@@ -353,76 +389,51 @@ impl Listener {
         cancel: &Cancel,
     ) -> Result<Heard, Error> {
         cancel.check()?;
-        if let Some(code) = &settings.language
-            && !self.languages.contains(code)
-        {
-            return Err(Error::UnknownLanguage {
-                code: code.clone(),
-                known: self.languages.clone(),
-            });
-        }
+        self.check_language(settings)?;
         sound.check()?;
         cancel.check()?;
-        let pcm = sound.mono()?;
-        cancel.check()?;
-        if pcm.is_empty() {
-            return Ok(Heard::default());
+        self.transcribe(sound.mono()?, settings, cancel)
+    }
+
+    /// Give the text of sound while it is recorded, at `rate` Hz with `channels` channels.
+    ///
+    /// [`Microphone::push`] takes the sound on the thread that records, [`Live::look`] gives the
+    /// text so far on another one, and [`Live::finish`] gives what [`listen`](Self::listen) gives.
+    ///
+    /// ```no_run
+    /// use voice_meowdels::{Cancel, Device, Listener, ModelFiles, Settings};
+    /// let files = ModelFiles::new("model.gguf", "speech-finder.gguf");
+    /// let mut listener = Listener::load(&files, Device::Auto)?;
+    /// let (microphone, mut live) = listener.live(48_000, 2, &Settings::default())?;
+    /// microphone.push(&[0.0; 960])?;
+    /// let text = live.look(&Cancel::new())?;
+    /// println!("{} {}", text.fixed, text.open);
+    /// let heard = live.finish(&Cancel::new())?;
+    /// println!("{}", heard.text);
+    /// # Ok::<(), voice_meowdels::Error>(())
+    /// ```
+    ///
+    /// # Errors
+    /// Returns [`Error::UnknownLanguage`], or [`Error::UnusableSound`] for a rate or a number
+    /// of channels that [`Sound`] does not take.
+    pub fn live(
+        &mut self,
+        rate: u32,
+        channels: u16,
+        settings: &Settings,
+    ) -> Result<(Microphone, Live<'_>), Error> {
+        self.check_language(settings)?;
+        Live::start(self, rate, channels, settings)
+    }
+
+    fn check_language(&self, settings: &Settings) -> Result<(), Error> {
+        match &settings.language {
+            Some(code) if !self.languages.contains(code) => Err(Error::UnknownLanguage {
+                code: code.clone(),
+                known: self.languages.clone(),
+            }),
+            _ => Ok(()),
         }
-        self.finder.set_cancel_token(&cancel.0);
-        let options = VadOptions {
-            threshold: 0.35,
-            min_speech_ms: 100,
-            ..VadOptions::default()
-        };
-        let found = self.finder.run(&pcm, &options).map_err(engine_error)?;
-        let mut speech = found.segments;
-        cancel.check()?;
-        if speech.is_empty() {
-            return Ok(Heard::default());
-        }
-        audio::confirm_pauses(&pcm, &mut speech, &mut self.finder, &options, cancel)?;
-        let recording = Recording::trim(pcm, &speech)?;
-        cancel.check()?;
-        let cuts = recording.cuts();
-        cancel.check()?;
-        let options = RunOptions {
-            language: settings.language.clone(),
-            timestamps: TimestampKind::Word,
-            transcript_style: if !self.clean_style {
-                TranscriptStyle::Default
-            } else if settings.remove_uh {
-                TranscriptStyle::Clean
-            } else {
-                TranscriptStyle::Verbatim
-            },
-            ..RunOptions::default()
-        };
-        self.recognizer.set_cancel_token(&cancel.0);
-        let mut words = decode(&recording, &cuts, cancel, |pcm| {
-            self.recognizer.run(pcm, &options)
-        })?;
-        cancel.check()?;
-        if settings.language.as_deref() == Some("en") {
-            if settings.remove_uh && !self.clean_style {
-                rules::remove_fillers(&mut words);
-            }
-            rules::apply(&mut words, settings);
-        }
-        cancel.check()?;
-        if !settings.punctuation {
-            punctuation::remove(&mut words);
-        }
-        cancel.check()?;
-        let text = words
-            .iter()
-            .map(|word| word.text.as_str())
-            .collect::<Vec<_>>()
-            .join(" ");
-        Ok(Heard {
-            text,
-            words,
-            speech: true,
-        })
     }
 }
 
@@ -476,39 +487,4 @@ fn storage_error(error: io::Error) -> Error {
         io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => Error::DiskFull,
         kind => Error::Storage(kind),
     }
-}
-
-fn decode(
-    recording: &Recording,
-    cuts: &[usize],
-    cancel: &Cancel,
-    mut run: impl FnMut(&[f32]) -> transcribe_cpp::Result<Transcript>,
-) -> Result<Vec<Word>, Error> {
-    let mut words = Vec::new();
-    let mut previous = 0;
-    for piece in cuts.windows(2) {
-        cancel.check()?;
-        let (start, end) = (piece[0], piece[1]);
-        let result = run(&recording.samples[start..end]).map_err(engine_error)?;
-        cancel.check()?;
-        let mut right = words::timed(&result, recording, start..end);
-        if start != 0 {
-            let window = start - 8 * SECOND..(start + 8 * SECOND).min(recording.samples.len());
-            match run(&recording.samples[window.clone()]) {
-                Ok(answer) => {
-                    let heard = words::timed(&answer, recording, window);
-                    seam::repair(&mut words[previous..], &mut right, &heard);
-                }
-                Err(e)
-                    if matches!(
-                        e.kind(),
-                        ErrorKind::OutputTruncated | ErrorKind::OutputRepetition
-                    ) => {}
-                Err(e) => return Err(engine_error(e)),
-            }
-        }
-        previous = words.len();
-        words.append(&mut right);
-    }
-    Ok(words)
 }

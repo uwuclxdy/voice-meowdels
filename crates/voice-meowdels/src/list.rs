@@ -17,6 +17,14 @@ const ADDRESS: &str = "https://raw.githubusercontent.com/uwuclxdy/voice-meowdels
 /// A list has a few dozen kilobytes. The limit keeps a broken server from filling the memory.
 const MAX_BYTES: usize = 4 << 20;
 const SCHEMA: u64 = 1;
+/// The version of `tts_meowdels` word files this library reads.
+const WORDS_VERSION: &str = "0.1.0";
+const WORDS_FILES: [(&str, &str); 4] = [
+    ("lexicon", "lexicon.bin"),
+    ("g2p", "g2p.bin"),
+    ("names", "names.tsv"),
+    ("shapes", "shapes.txt"),
+];
 
 /// The published models an app can offer.
 ///
@@ -108,6 +116,16 @@ impl ModelList {
         self.entries.iter().filter(move |entry| {
             entry.listener_files().is_some()
                 && language.is_none_or(|code| entry.languages().iter().any(|known| known == code))
+        })
+    }
+
+    /// The word file entries this version can read for a language such as `en`, in list order.
+    ///
+    /// [`Store::install_words`](crate::Store::install_words) installs one for
+    /// [`Words::open`](crate::Words::open).
+    pub fn words(&self, language: &str) -> impl Iterator<Item = &Entry> {
+        self.entries.iter().filter(move |entry| {
+            entry.has_words() && entry.languages().iter().any(|known| known == language)
         })
     }
 
@@ -246,12 +264,24 @@ impl Entry {
         ))
     }
 
+    /// Whether this version can read the entry's word files.
+    pub(crate) fn has_words(&self) -> bool {
+        let Facts { job, engine, .. } = &self.facts;
+        job == "words"
+            && engine.name == "tts_meowdels"
+            && engine.model_type == "english-words"
+            && WORDS_FILES
+                .iter()
+                .all(|(key, name)| engine.files.get(*key).is_some_and(|file| file == name))
+            && version_ok(&engine.min_version, WORDS_VERSION)
+    }
+
     fn listener_files(&self) -> Option<(&str, &str)> {
         let Facts { job, engine, .. } = &self.facts;
         if job != "listen"
             || engine.name != "transcribe.cpp"
             || !matches!(engine.model_type.as_str(), "cohere_v2" | "parakeet")
-            || version(&engine.min_version)? > version(&transcribe_cpp::version())?
+            || !version_ok(&engine.min_version, &transcribe_cpp::version())
         {
             return None;
         }
@@ -320,6 +350,14 @@ fn is_device_name(name: &str) -> bool {
 
 fn is_https(address: &str) -> bool {
     address.starts_with("https://")
+}
+
+/// Whether `min_version` is not newer than `ours`.
+fn version_ok(min_version: &str, ours: &str) -> bool {
+    match (version(min_version), version(ours)) {
+        (Some(min), Some(ours)) => min <= ours,
+        _ => false,
+    }
 }
 
 /// The numbers of a version, to compare: `0.10.0` is newer than `0.9`, and `0.6` is `0.6.0`.

@@ -104,25 +104,57 @@ impl Store {
         &self,
         entry: &Entry,
         cancel: &Cancel,
-        mut progress: impl FnMut(Progress),
+        progress: impl FnMut(Progress),
     ) -> Result<ModelFiles, Error> {
         let folder = self.folder_of(entry);
         let files = entry.model_files(&folder).ok_or(Error::EntryRefused)?;
+        self.ensure(entry, cancel, progress)?;
+        Ok(files)
+    }
+
+    /// Download the word files unless they are installed, and return their folder for
+    /// [`Words::open`](crate::Words::open).
+    ///
+    /// # Errors
+    /// Returns [`Error::EntryRefused`] for an entry this version cannot read, or the errors of
+    /// [`Store::install`].
+    pub fn install_words(
+        &self,
+        entry: &Entry,
+        cancel: &Cancel,
+        progress: impl FnMut(Progress),
+    ) -> Result<PathBuf, Error> {
+        if !entry.has_words() {
+            return Err(Error::EntryRefused);
+        }
+        let folder = self.folder_of(entry);
+        self.ensure(entry, cancel, progress)?;
+        Ok(folder)
+    }
+
+    /// Install `entry` into its folder and report its whole size done.
+    fn ensure(
+        &self,
+        entry: &Entry,
+        cancel: &Cancel,
+        mut progress: impl FnMut(Progress),
+    ) -> Result<(), Error> {
+        let folder = self.folder_of(entry);
         cancel.check()?;
         match self.write(entry, &folder, cancel, &mut progress) {
             // Nothing can be written there, not even a lock file or a new `entry.json`. An
-            // installed model needs nothing written.
+            // installed entry needs nothing written.
             Err(
                 Error::Storage(io::ErrorKind::ReadOnlyFilesystem | io::ErrorKind::PermissionDenied)
                 | Error::DiskFull,
             ) if self
-                .model_in(&folder)?
-                .is_some_and(|model| model.entry.has_files_of(entry)) => {}
+                .entry_in(&folder)?
+                .is_some_and(|installed| installed.has_files_of(entry)) => {}
             written => written?,
         }
         let total = entry.bytes();
         progress(Progress { done: total, total });
-        Ok(files)
+        Ok(())
     }
 
     /// Bring what is missing of the model into `folder`, its `entry.json` last.
@@ -134,8 +166,8 @@ impl Store {
         mut progress: impl FnMut(Progress),
     ) -> Result<(), Error> {
         let _lock = self.lock(entry.id(), entry.revision(), Some(cancel))?;
-        if let Some(model) = self.model_in(folder)?
-            && model.entry.json() == entry.json()
+        if let Some(installed) = self.entry_in(folder)?
+            && installed.json() == entry.json()
         {
             return Ok(());
         }
@@ -216,27 +248,46 @@ impl Store {
     /// A model with a missing file or one of the wrong size is left out, and installing it
     /// again repairs it. Checksums are not computed here: each file was checked when it came.
     /// Other files and folders in the store do no harm, and what may not be read is left out.
+    /// Word entries are not models and do not appear here.
     ///
     /// # Errors
     /// Returns [`Error::Storage`] if the folder of the store is there but cannot be read.
     pub fn installed(&self) -> Result<Vec<Installed>, Error> {
-        let mut models = Vec::new();
-        let entries = match fs::read_dir(&self.folder) {
-            Ok(entries) => entries,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Ok(self
+            .stored()?
+            .into_iter()
+            .filter_map(|(folder, entry)| {
+                let files = entry.model_files(&folder)?;
+                Some(Installed {
+                    folder,
+                    entry,
+                    files,
+                })
+            })
+            .collect())
+    }
+
+    /// Every installed entry with all its files, of any job, by id and revision.
+    fn stored(&self) -> Result<Vec<(PathBuf, Entry)>, Error> {
+        let mut entries = Vec::new();
+        let found = match fs::read_dir(&self.folder) {
+            Ok(found) => found,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(entries),
             Err(e) => return Err(storage_error(e)),
         };
-        for model in entries {
+        for model in found {
             let model = model.map_err(storage_error)?.path();
             for revision in children(&model)? {
-                models.extend(self.model_in(&revision)?);
+                if let Some(entry) = self.entry_in(&revision)? {
+                    entries.push((revision, entry));
+                }
             }
         }
-        models.sort_by(|a, b| {
-            let (a, b) = (&a.entry, &b.entry);
+        entries.sort_by(|a, b| {
+            let (a, b) = (&a.1, &b.1);
             (a.id(), a.revision()).cmp(&(b.id(), b.revision()))
         });
-        Ok(models)
+        Ok(entries)
     }
 
     /// Delete one revision of a model. One that is not there is no error.
@@ -290,14 +341,8 @@ impl Store {
 
     /// An installed file with the same content, to copy instead of downloading.
     fn copy_source(&self, content: &Content) -> Result<Option<PathBuf>, Error> {
-        for model in self.installed()? {
-            let folder = self.folder_of(&model.entry);
-            if let Some(file) = model
-                .entry
-                .files()
-                .iter()
-                .find(|file| file.content.eq(content))
-            {
+        for (folder, entry) in self.stored()? {
+            if let Some(file) = entry.files().iter().find(|file| file.content.eq(content)) {
                 return Ok(Some(folder.join(&file.name)));
             }
         }
@@ -310,8 +355,8 @@ impl Store {
             .join(entry.revision().to_string())
     }
 
-    /// The model that is installed in `folder`, if one is.
-    fn model_in(&self, folder: &Path) -> Result<Option<Installed>, Error> {
+    /// The entry installed in `folder` with all its files of the right size, if one is.
+    fn entry_in(&self, folder: &Path) -> Result<Option<Entry>, Error> {
         let Some(json) = if_there(fs::read_to_string(folder.join(ENTRY)))? else {
             return Ok(None);
         };
@@ -327,11 +372,7 @@ impl Store {
                 return Ok(None);
             }
         }
-        Ok(entry.model_files(folder).map(|files| Installed {
-            folder: folder.to_path_buf(),
-            entry,
-            files,
-        }))
+        Ok(Some(entry))
     }
 }
 

@@ -90,6 +90,63 @@ fn app() {
     }
 }
 
+/// The words app: fetch the list and install its English word entry. A line cancels.
+#[test]
+#[ignore = "started by the other tests"]
+#[expect(clippy::use_debug, reason = "the other tests compare the whole result")]
+fn app_words() {
+    let cancel = Cancel::new();
+    let stop = cancel.clone();
+    thread::spawn(move || {
+        if io::stdin().read_line(&mut String::new()).unwrap() > 0 {
+            stop.cancel();
+        }
+    });
+    let cancel_on_progress = env::var_os("APP_CANCEL_ON_PROGRESS").is_some();
+    let trace = env::var_os("APP_TRACE").is_some();
+    let mut steps = Vec::new();
+    let mut total = 0;
+    let outcome = ModelList::fetch(&cancel).and_then(|list| {
+        let store_path = PathBuf::from(env::var_os("STORE").unwrap());
+        let store = Store::new(&store_path);
+        let wanted = env::var("APP_MODEL").ok();
+        let revision: Option<u32> = env::var("APP_REVISION").ok().map(|r| r.parse().unwrap());
+        let entry = list
+            .words("en")
+            .find(|entry| {
+                wanted.as_deref().is_none_or(|id| entry.id() == id)
+                    && revision.is_none_or(|revision| entry.revision() == revision)
+            })
+            .unwrap();
+        total = entry.bytes();
+        let folder = store_path
+            .join(entry.id())
+            .join(entry.revision().to_string());
+        store.install_words(entry, &cancel, |progress| {
+            steps.push(progress);
+            if trace {
+                println!("step {} {}", progress.done, progress.total);
+                if progress.done == progress.total {
+                    println!(
+                        "at_total entry_json_exists={}",
+                        folder.join("entry.json").exists()
+                    );
+                }
+            }
+            if cancel_on_progress && steps.len() == 1 {
+                cancel.cancel();
+            }
+        })
+    });
+    assert!(steps.is_sorted_by_key(|progress| progress.done));
+    assert!(steps.iter().all(|progress| progress.done <= progress.total));
+    if outcome.is_ok() {
+        let last = steps.last().unwrap();
+        assert_eq!((last.done, last.total), (total, total));
+    }
+    println!("\n{OUTCOME}{outcome:?}");
+}
+
 struct App {
     program: Child,
     input: ChildStdin,
@@ -103,15 +160,21 @@ impl App {
 
     /// Start [`app`] with extra environment variables.
     fn start_env(server: &Server, folder: &TempDir, envs: &[(&str, &str)]) -> Self {
-        Self::spawn(server, folder, None, None, envs)
+        Self::spawn_named("app", server, folder, None, None, envs)
     }
 
     /// Start [`app`] for the model `id` (and `revision`, if given).
     fn pick(server: &Server, folder: &TempDir, model: Option<&str>, revision: Option<u32>) -> Self {
-        Self::spawn(server, folder, model, revision, &[])
+        Self::spawn_named("app", server, folder, model, revision, &[])
     }
 
-    fn spawn(
+    /// Start [`app_words`] for the words entry of `revision`, if given.
+    fn words(server: &Server, folder: &TempDir, revision: Option<u32>) -> Self {
+        Self::spawn_named("app_words", server, folder, None, revision, &[])
+    }
+
+    fn spawn_named(
+        test_name: &str,
         server: &Server,
         folder: &TempDir,
         model: Option<&str>,
@@ -122,7 +185,7 @@ impl App {
         fs::write(&trusted, &server.certificate).unwrap();
         let mut command = Command::new(env::current_exe().unwrap());
         command
-            .args(["app", "--exact", "--ignored", "--nocapture"])
+            .args([test_name, "--exact", "--ignored", "--nocapture"])
             .env("SSL_CERT_FILE", trusted)
             .env_remove("SSL_CERT_DIR")
             .env("ALL_PROXY", format!("http://{}", server.address))
@@ -1355,6 +1418,231 @@ fn a_whole_part_gets_its_name_without_a_request() {
         requested_paths(&server.take_requests()),
         [LIST, "/speech-finder.gguf", "/NOTICE"]
     );
+}
+
+fn words_entry(id: &str, revision: u32, files: &[Value]) -> Value {
+    let bytes: u64 = files
+        .iter()
+        .map(|file| file["bytes"].as_u64().unwrap())
+        .sum();
+    json!({
+        "id": id,
+        "revision": revision,
+        "name": id,
+        "author": "Somebody",
+        "job": "words",
+        "languages": ["en"],
+        "licence": "BSD-2-Clause-CMUDict",
+        "page": "https://example.com/words",
+        "bytes": bytes,
+        "engine": {
+            "name": "tts_meowdels",
+            "min_version": "0.1.0",
+            "type": "english-words",
+            "files": {
+                "lexicon": "lexicon.bin",
+                "g2p": "g2p.bin",
+                "names": "names.tsv",
+                "shapes": "shapes.txt",
+            },
+        },
+        "files": files,
+    })
+}
+
+fn words_files(server: &Server, lexicon: &[u8], notice: &[u8], path: &str) -> Vec<Value> {
+    vec![
+        file_at(server, "lexicon.bin", lexicon, "/lexicon.bin"),
+        file_at(server, "g2p.bin", b"g2p\n", "/g2p.bin"),
+        file_at(server, "names.tsv", b"clauth\tK L AO1 TH\n", "/names.tsv"),
+        file_at(server, "shapes.txt", b"b c\nd e\n", "/shapes.txt"),
+        file_at(server, "NOTICE", notice, path),
+    ]
+}
+
+#[expect(
+    clippy::unnecessary_debug_formatting,
+    reason = "matches the PathBuf Debug printed by the app's outcome"
+)]
+fn words_in(folder: &TempDir, revision: u32) -> String {
+    format!(
+        "Ok({:?})",
+        folder
+            .store()
+            .join("english-words")
+            .join(revision.to_string())
+    )
+}
+
+fn words_server() -> (Server, Vec<u8>, String) {
+    let server = Server::start();
+    let lexicon = b"lexicon\n".repeat(3750);
+    let notice1 = b"notice one\n".to_vec();
+    let notice2 = b"notice two\n".to_vec();
+    let entries = json!({
+        "schema": 1,
+        "models": [
+            words_entry(
+                "english-words",
+                1,
+                &words_files(&server, &lexicon, &notice1, "/notice1"),
+            ),
+            words_entry(
+                "english-words",
+                2,
+                &words_files(&server, &lexicon, &notice2, "/notice2"),
+            ),
+        ],
+    });
+    let list_json = entries.to_string();
+    server.answer(LIST, Answer::file(list_json.clone()));
+    server.answer("/lexicon.bin", Answer::file(lexicon.clone()));
+    server.answer("/g2p.bin", Answer::file("g2p\n"));
+    server.answer("/names.tsv", Answer::file("clauth\tK L AO1 TH\n"));
+    server.answer("/shapes.txt", Answer::file("b c\nd e\n"));
+    server.answer("/notice1", Answer::file(notice1));
+    server.answer("/notice2", Answer::file(notice2));
+    (server, lexicon, list_json)
+}
+
+#[test]
+fn a_words_entry_installs_resumes_and_copies_like_a_model() {
+    let (server, lexicon, list_json) = words_server();
+    let folder = TempDir::new();
+    assert_eq!(
+        App::words(&server, &folder, None).outcome(),
+        words_in(&folder, 1)
+    );
+    assert_eq!(
+        requested_paths(&server.take_requests()),
+        [
+            LIST,
+            "/lexicon.bin",
+            "/g2p.bin",
+            "/names.tsv",
+            "/shapes.txt",
+            "/notice1"
+        ]
+    );
+    let files = folder.store().join("english-words/1");
+    assert_eq!(
+        names(&files),
+        [
+            "NOTICE",
+            "entry.json",
+            "g2p.bin",
+            "lexicon.bin",
+            "names.tsv",
+            "shapes.txt"
+        ]
+    );
+    assert!(fs::read(files.join("lexicon.bin")).unwrap() == lexicon);
+    let entry: Value =
+        serde_json::from_slice(&fs::read(files.join("entry.json")).unwrap()).unwrap();
+    let expected: Value = serde_json::from_str(&list_json).unwrap();
+    assert_eq!(entry, expected["models"][0]);
+
+    let store = Store::new(folder.store());
+    assert_eq!(store.installed(), Ok(vec![]));
+    let list = ModelList::read(&list_json).unwrap();
+    let first = list.words("en").next().expect("a words entry");
+    assert_eq!(
+        store.install_words(first, &Cancel::new(), |_| {}),
+        Ok(files)
+    );
+    assert_eq!(server.take_requests(), [""; 0]);
+
+    // Revision 2 copies the four shared files and fetches only its new NOTICE.
+    assert_eq!(
+        App::words(&server, &folder, Some(2)).outcome(),
+        words_in(&folder, 2)
+    );
+    assert_eq!(requested_paths(&server.take_requests()), [LIST, "/notice2"]);
+    assert_eq!(
+        fs::read(folder.store().join("english-words/2/NOTICE")).unwrap(),
+        b"notice two\n"
+    );
+    assert_eq!(store.installed(), Ok(vec![]));
+
+    // One wrong byte names the file, leaves no entry behind and can be repeated.
+    let mut wrong = lexicon.clone();
+    wrong[1500] ^= 1;
+    server.answer("/lexicon.bin", Answer::file(wrong));
+    let broken = TempDir::new();
+    assert_eq!(
+        App::words(&server, &broken, Some(1)).outcome(),
+        r#"Err(WrongFile { file: "lexicon.bin" })"#
+    );
+    assert_eq!(Store::new(broken.store()).installed(), Ok(vec![]));
+    assert_eq!(names(&broken.store().join("english-words/1")), [""; 0]);
+
+    // A cut connection resumes from the byte it reached.
+    server.answer(
+        "/lexicon.bin",
+        Answer {
+            stop: Some((10_000, Stop::Cut)),
+            ..Answer::file(lexicon.clone())
+        },
+    );
+    let resumed = TempDir::new();
+    assert_eq!(
+        App::words(&server, &resumed, Some(1)).outcome(),
+        r#"Err(Unreachable { file: "lexicon.bin" })"#
+    );
+    let part = resumed.store().join("english-words/1/lexicon.bin.part");
+    let reached = fs::metadata(&part).unwrap().len();
+    assert!(reached > 0 && reached < lexicon.len() as u64);
+    server.take_requests();
+    server.answer("/lexicon.bin", Answer::file(lexicon.clone()));
+    assert_eq!(
+        App::words(&server, &resumed, Some(1)).outcome(),
+        words_in(&resumed, 1)
+    );
+    let requests = server.take_requests();
+    assert_eq!(
+        requested_paths(&requests),
+        [
+            LIST,
+            "/lexicon.bin",
+            "/g2p.bin",
+            "/names.tsv",
+            "/shapes.txt",
+            "/notice1"
+        ]
+    );
+    assert_eq!(
+        range_of(&requests[1]).as_deref(),
+        Some(format!("bytes={reached}-").as_str())
+    );
+    assert!(fs::read(resumed.store().join("english-words/1/lexicon.bin")).unwrap() == lexicon);
+}
+
+#[test]
+fn two_words_installs_share_one_download() {
+    let (server, _lexicon, _list) = words_server();
+    server.delay(Duration::from_millis(100));
+    let folder = TempDir::new();
+    let first = App::words(&server, &folder, Some(1));
+    thread::sleep(Duration::from_millis(20));
+    let second = App::words(&server, &folder, Some(1));
+    assert_eq!(first.outcome(), words_in(&folder, 1));
+    assert_eq!(second.outcome(), words_in(&folder, 1));
+    let requests = server.take_requests();
+    let paths = requested_paths(&requests);
+    assert_eq!(paths.iter().filter(|path| *path == LIST).count(), 2);
+    let mut files: Vec<String> = paths.into_iter().filter(|path| path != LIST).collect();
+    files.sort();
+    assert_eq!(
+        files,
+        [
+            "/g2p.bin",
+            "/lexicon.bin",
+            "/names.tsv",
+            "/notice1",
+            "/shapes.txt"
+        ]
+    );
+    assert_eq!(Store::new(folder.store()).installed(), Ok(vec![]));
 }
 
 #[test]

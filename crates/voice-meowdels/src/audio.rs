@@ -2,15 +2,9 @@ use std::ops::Range;
 
 use rubato::audioadapter_buffers::direct::InterleavedSlice;
 use rubato::{Fft, FixedSync, Resampler};
-use transcribe_cpp::{VadOptions, VadSegment, VadSession};
 
-use crate::{Cancel, Error, Sound};
-
-pub(crate) const SECOND: usize = 16_000;
-const EDGE: usize = 4_800;
-// Nano invents words from about 20 s of digital silence on, and a shorter limit
-// changes texts for nothing: 99 of 1,629 public clips at 2 s, 4 at 5 s.
-const LONG_PAUSE: usize = 5 * SECOND;
+use crate::stretches::{EDGE, SECOND, Stretches};
+use crate::{Error, Sound};
 
 impl Sound<'_> {
     pub(crate) fn check(self) -> Result<(), Error> {
@@ -33,134 +27,82 @@ impl Sound<'_> {
         Ok(())
     }
 
+    /// One sample for each frame, the average of its channels.
+    pub(crate) fn frames(&self) -> impl Iterator<Item = f64> {
+        let channels = self.channels;
+        self.samples
+            .chunks_exact(usize::from(channels))
+            .map(move |frame| {
+                let sum: f64 = frame.iter().copied().map(f64::from).sum();
+                sum / f64::from(channels)
+            })
+    }
+
     pub(crate) fn mono(self) -> Result<Vec<f32>, Error> {
         let samples: Vec<_> = self
-            .samples
-            .chunks_exact(usize::from(self.channels))
-            .map(|frame| {
-                let sum: f64 = frame.iter().copied().map(f64::from).sum();
-                (sum / f64::from(self.channels)).clamp(-1.0, 1.0) as f32
-            })
+            .frames()
+            .map(|sample| sample.clamp(-1.0, 1.0) as f32)
             .collect();
         if self.rate == 16_000 || samples.is_empty() {
             return Ok(samples);
         }
         let input = InterleavedSlice::new(&samples, 1, samples.len()).map_err(|_| Error::Engine)?;
-        // A short filter limits ringing at the two ends of a finite recording.
-        let block = (self.rate as usize / 125).max(384);
-        let mut converter = Fft::new(self.rate as usize, SECOND, block, 1, FixedSync::Both)
-            .map_err(|_| Error::Engine)?;
-        Ok(converter
+        Ok(converter(self.rate)?
             .process_all(&input, samples.len(), None)
             .map_err(|_| Error::Engine)?
             .take_data())
     }
 }
 
-// After loud speech Silero can miss a quieter speaker. Check each proposed deletion
-// with fresh detector state before throwing away any samples.
-pub(crate) fn confirm_pauses(
-    pcm: &[f32],
-    speech: &mut Vec<VadSegment>,
-    finder: &mut VadSession,
-    options: &VadOptions,
-    cancel: &Cancel,
-) -> Result<(), Error> {
-    let mut previous = 0;
-    let mut recovered = Vec::new();
-    let end = i64::try_from(pcm.len()).map_err(|_| Error::Engine)?;
-    for segment in speech.iter().map(Some).chain([None]) {
-        let start = segment.map_or(end, |s| s.start_sample);
-        let stop = segment.map_or(end, |s| s.end_sample);
-        if !(previous..=end).contains(&start) || !(start..=end).contains(&stop) {
-            return Err(Error::Engine);
-        }
-        if start - previous > LONG_PAUSE as i64 {
-            let gap = &pcm[previous as usize..start as usize];
-            if gap.iter().any(|s| *s != 0.0) {
-                cancel.check()?;
-                let run = finder.run(gap, options).map_err(crate::engine_error)?;
-                for mut part in run.segments {
-                    part.start_sample += previous;
-                    part.end_sample += previous;
-                    recovered.push(part);
-                }
-            }
-        }
-        previous = stop;
-    }
-    if !recovered.is_empty() {
-        speech.append(&mut recovered);
-        speech.sort_unstable_by_key(|s| s.start_sample);
-    }
-    cancel.check()
+/// From `rate` to 16,000 Hz. A short filter limits ringing at the two ends of a finite recording.
+pub(crate) fn converter(rate: u32) -> Result<Fft<f32>, Error> {
+    let block = (rate as usize / 125).max(384);
+    Fft::new(rate as usize, SECOND, block, 1, FixedSync::Both).map_err(|_| Error::Engine)
 }
 
+/// Sound as the model hears it.
 pub(crate) struct Recording {
     pub(crate) samples: Vec<f32>,
-    pauses: Vec<Range<usize>>,
-    // At each splice in the shorter recording, the cumulative number of samples skipped.
-    skipped: Vec<(usize, usize)>,
+    stretches: Stretches,
 }
 
 impl Recording {
-    pub(crate) fn trim(mut samples: Vec<f32>, speech: &[VadSegment]) -> Result<Self, Error> {
-        let mut pauses = Vec::new();
-        let mut skipped = Vec::new();
-        let (mut previous, mut removed) = (0, 0);
-        let end = samples.len();
-        for segment in speech.iter().map(Some).chain([None]) {
-            let (start, stop) = match segment {
-                Some(s) => (
-                    usize::try_from(s.start_sample).map_err(|_| Error::Engine)?,
-                    usize::try_from(s.end_sample).map_err(|_| Error::Engine)?,
-                ),
-                None => (end, end),
-            };
-            if start < previous || stop < start || stop > end {
-                return Err(Error::Engine);
-            }
-            let from = previous - removed;
-            if start - previous > LONG_PAUSE {
-                samples.copy_within(previous..previous + EDGE, from);
-                removed += start - previous - 2 * EDGE;
-                skipped.push((from + EDGE, removed));
-                previous = start - EDGE;
-            }
-            if previous < start {
-                pauses.push(from..start - removed);
-            }
-            if removed != 0 {
-                samples.copy_within(previous..stop, previous - removed);
-            }
-            previous = stop;
+    /// `samples` are those of `stretches`, and `loudest` the peak of the whole recording, which
+    /// can lie outside them.
+    pub(crate) fn new(mut samples: Vec<f32>, stretches: Stretches, loudest: f32) -> Self {
+        if stretches.needs_balance() {
+            balance(&mut samples, stretches.pauses(), loudest);
         }
-        samples.truncate(end - removed);
-        if removed != 0 || end > 30 * SECOND {
-            balance(&mut samples, &pauses);
+        Self { samples, stretches }
+    }
+
+    /// A whole recording, its long pauses shortened.
+    pub(crate) fn trim(mut samples: Vec<f32>, speech: &[Range<usize>]) -> Self {
+        let stretches = Stretches::whole(samples.len()).shorten(speech);
+        let mut len = 0;
+        for stretch in stretches.kept() {
+            samples.copy_within(stretch.clone(), len);
+            len += stretch.len();
         }
-        Ok(Self {
-            samples,
-            pauses,
-            skipped,
-        })
+        samples.truncate(len);
+        let loudest = peak(&samples);
+        Self::new(samples, stretches, loudest)
     }
 
     pub(crate) fn time_ms(&self, sample: usize) -> u64 {
-        let count = self.skipped.partition_point(|&(at, _)| at <= sample);
-        let offset = self.skipped[..count].last().map_or(0, |&(_, n)| n);
-        ((sample + offset) / 16) as u64
+        (self.stretches.recorded(sample) / 16) as u64
     }
 
     pub(crate) fn cuts(&self) -> Vec<usize> {
         let mut cuts = vec![0];
         let mut start = 0;
         let end = self.samples.len();
+        let pauses = self.stretches.pauses();
         while end - start > 30 * SECOND {
             let lo = start + 15 * SECOND;
             let hi = (start + 30 * SECOND).min(end - 5 * SECOND);
-            let first = self.pauses.partition_point(|p| p.end <= lo);
-            let longest = self.pauses[first..]
+            let first = pauses.partition_point(|p| p.end <= lo);
+            let longest = pauses[first..]
                 .iter()
                 .take_while(|p| p.start < hi)
                 .map(|p| p.start.max(lo)..p.end.min(hi))
@@ -176,11 +118,13 @@ impl Recording {
     }
 }
 
+pub(crate) fn peak(samples: &[f32]) -> f32 {
+    samples.iter().map(|v| v.abs()).fold(0.0, f32::max)
+}
+
 // A loud speaker can drown out a quiet one even when they speak in turn. Change gain
 // only across pauses, and never raise a stretch the finder marked as silence alone.
-fn balance(samples: &mut [f32], pauses: &[Range<usize>]) {
-    let peak = |s: &[f32]| s.iter().map(|v| v.abs()).fold(0.0, f32::max);
-    let loudest = peak(samples);
+fn balance(samples: &mut [f32], pauses: &[Range<usize>], loudest: f32) {
     let mut start = 0;
     let mut speech = 0;
     let end = samples.len();

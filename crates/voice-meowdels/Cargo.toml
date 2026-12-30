@@ -20,7 +20,7 @@ rustls-native-certs = "0.8.5"
 serde.workspace = true
 serde_json = { workspace = true, features = ["raw_value"] }
 thiserror = "2.0.27"
-transcribe-cpp = { version = "0.6.0", default-features = false }
+transcribe-cpp = { version = "0.6.0", git = "https://github.com/uwuclxdy/transcribe.cpp", rev = "976d60a69b99756e9b13805e4b486be07d62b1cd", default-features = false }
 ureq = { version = "3.6.1", default-features = false, features = ["rustls-no-provider"] }
 
 [dev-dependencies]

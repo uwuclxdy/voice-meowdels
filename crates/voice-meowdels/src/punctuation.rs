@@ -1,7 +1,7 @@
-use crate::Word;
+use crate::words::Written;
 
 /// Lowers every word and removes sentence punctuation, dropping words left empty.
-pub(crate) fn remove(words: &mut Vec<Word>) {
+pub(crate) fn remove(words: &mut Vec<Written>) {
     words.retain_mut(|word| {
         let stripped = strip(&word.text.to_lowercase());
         if stripped.is_empty() {

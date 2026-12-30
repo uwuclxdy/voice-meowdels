@@ -1,17 +1,37 @@
+#![expect(
+    clippy::single_range_in_vec_init,
+    reason = "somebody speaks in one stretch"
+)]
+
 use std::f64::consts::TAU;
 
-use transcribe_cpp::{Error as NativeError, Transcript, VadSegment, Word as Part};
+use transcribe_cpp::{Error as NativeError, Transcript, Word as Part};
 
-use crate::{
-    Cancel, Error, Heard, Recording, SECOND, Settings, Sound, Word, decode, punctuation, rules,
-    seam, words,
-};
+use crate::audio::Recording;
+use crate::hearing::{Model, Pieces};
+use crate::stretches::SECOND;
+use crate::words::timed as timed_words;
+use crate::{Cancel, Error, Heard, Sound, Word, seam};
 
-fn segment(start: i64, end: i64) -> VadSegment {
-    let mut s = VadSegment::default();
-    s.start_sample = start;
-    s.end_sample = end;
-    s
+/// A model that gives the answers of a test.
+struct Answers<F>(F);
+
+impl<F: FnMut() -> transcribe_cpp::Result<Transcript>> Model for Answers<F> {
+    fn run(&mut self, _: &[f32]) -> transcribe_cpp::Result<Transcript> {
+        (self.0)()
+    }
+
+    fn score(&self, _: i64, _: i64, _: &[&str]) -> Result<Vec<f32>, Error> {
+        unreachable!("no list is given")
+    }
+}
+
+fn hear(
+    recording: &Recording,
+    answer: impl FnMut() -> transcribe_cpp::Result<Transcript>,
+) -> Result<Vec<Word>, Error> {
+    let heard = Pieces::hear(&mut Answers(answer), recording, None, &Cancel::new())?;
+    Ok(heard.spoken.words)
 }
 
 fn word(text: &str, start_ms: u64, end_ms: u64) -> Word {
@@ -94,11 +114,7 @@ fn conversion_averages_channels_and_rejects_aliases() {
 fn trims_only_long_pauses_and_restores_the_original_clock() {
     // Silence of 6, exactly 5, and 7.5 seconds.
     let samples = (0..320_000).map(|n| n as f32).collect();
-    let recording = Recording::trim(
-        samples,
-        &[segment(96_000, 112_000), segment(192_000, 200_000)],
-    )
-    .unwrap();
+    let recording = Recording::trim(samples, &[96_000..112_000, 192_000..200_000]);
     assert_eq!(recording.samples.len(), 123_200);
     for (at, source, ms) in [
         (4799, 4799, 299),
@@ -117,22 +133,22 @@ fn trims_only_long_pauses_and_restores_the_original_clock() {
 #[test]
 fn cuts_choose_the_longest_pause_without_stranding_a_short_tail() {
     let speech = [
-        segment(0, 256_000),
-        segment(264_000, 320_000),
-        segment(336_000, 440_000),
-        segment(468_000, 496_000),
+        0..256_000,
+        264_000..320_000,
+        336_000..440_000,
+        468_000..496_000,
     ];
-    let recording = Recording::trim(vec![0.0; 496_000], &speech).unwrap();
+    let recording = Recording::trim(vec![0.0; 496_000], &speech);
     assert_eq!(recording.cuts(), [0, 328_000, 496_000]);
     let mut samples = vec![1.0; 496_000];
     samples[300_000..304_800].fill(0.0);
-    let recording = Recording::trim(samples, &[segment(0, 496_000)]).unwrap();
+    let recording = Recording::trim(samples, &[0..496_000]);
     assert_eq!(recording.cuts(), [0, 302_400, 496_000]);
 }
 
 #[test]
 fn word_times_span_printed_parts_and_bridge_untimed_marks() {
-    let recording = Recording::trim(vec![0.0; 40 * SECOND], &[segment(0, 640_000)]).unwrap();
+    let recording = Recording::trim(vec![0.0; 40 * SECOND], &[0..640_000]);
     let answer = Transcript {
         text: "東京。 — next".into(),
         words: [("東", 100, 200), ("京", 210, 300), ("next", 500, 700)]
@@ -147,7 +163,7 @@ fn word_times_span_printed_parts_and_bridge_untimed_marks() {
         ..Transcript::default()
     };
     assert_eq!(
-        words::timed(&answer, &recording, 20 * SECOND..40 * SECOND),
+        timed_words(&answer, &recording, 20 * SECOND..40 * SECOND),
         [
             word("東京。", 20_100, 20_300),
             word("—", 20_400, 20_400),
@@ -249,8 +265,7 @@ fn ambiguous_or_unrelated_context_changes_nothing() {
 
 #[test]
 fn incomplete_pieces_fail_but_an_incomplete_second_look_keeps_both_pieces() {
-    let recording = Recording::trim(vec![0.0; 40 * SECOND], &[segment(0, 640_000)]).unwrap();
-    let cuts = recording.cuts();
+    let recording = Recording::trim(vec![0.0; 40 * SECOND], &[0..640_000]);
     let answer = || Transcript {
         text: "Word.".into(),
         ..Transcript::default()
@@ -266,10 +281,7 @@ fn incomplete_pieces_fail_but_an_incomplete_second_look_keeps_both_pieces() {
         },
     ] {
         let mut replies = [Ok(answer()), Ok(answer()), Err(failure)].into_iter();
-        let result = decode(&recording, &cuts, &Cancel::new(), |_| {
-            replies.next().unwrap()
-        })
-        .unwrap();
+        let result = hear(&recording, || replies.next().unwrap()).unwrap();
         assert_eq!(
             result.iter().map(|w| w.text.as_str()).collect::<Vec<_>>(),
             ["Word.", "Word."]
@@ -288,16 +300,14 @@ fn incomplete_pieces_fail_but_an_incomplete_second_look_keeps_both_pieces() {
     ] {
         let mut replies = [Ok(answer()), Err(failure)].into_iter();
         assert_eq!(
-            decode(&recording, &cuts, &Cancel::new(), |_| replies
-                .next()
-                .unwrap()),
+            hear(&recording, || replies.next().unwrap()),
             Err(Error::Engine)
         );
     }
 }
 
 #[test]
-fn diagnostics_omit_audio_and_transcripts() {
+fn diagnostics_omit_audio_and_text() {
     let sound = Sound {
         samples: &[0.8125],
         rate: 16_000,
@@ -320,66 +330,9 @@ fn timed(text: &str) -> Vec<Word> {
 }
 
 #[test]
-fn english_rules_keep_each_word_its_own_time() {
-    let mut quoted = timed("She said, quote, hello there, unquote, and left.");
-    rules::apply(&mut quoted, &Settings::default());
-    assert_eq!(
-        quoted,
-        [
-            word("She", 0, 100),
-            word("said,", 200, 300),
-            word("\"hello", 600, 700),
-            word("there\"", 800, 900),
-            word("and", 1200, 1300),
-            word("left.", 1400, 1500),
-        ]
-    );
-    let mut duplicate = timed("say quote one, quote two unquote");
-    rules::apply(&mut duplicate, &Settings::default());
-    assert_eq!(
-        duplicate,
-        [
-            word("say", 0, 100),
-            word("quote", 200, 300),
-            word("one,", 400, 500),
-            word("\"two\"", 800, 900),
-        ]
-    );
-    let mut content = timed("Say quote \"quote\" unquote");
-    rules::apply(&mut content, &Settings::default());
-    assert_eq!(content, [word("Say", 0, 100), word("\"quote\"", 400, 500)]);
-    let mut stuttered = timed("The, the header");
-    rules::apply(
-        &mut stuttered,
-        &Settings {
-            remove_stutters: true,
-            ..Settings::default()
-        },
-    );
-    assert_eq!(stuttered, [word("The", 200, 300), word("header", 400, 500)]);
-    let mut both = timed("Write the, the quote hello unquote.");
-    rules::apply(
-        &mut both,
-        &Settings {
-            remove_stutters: true,
-            ..Settings::default()
-        },
-    );
-    assert_eq!(
-        both,
-        [
-            word("Write", 0, 100),
-            word("the", 400, 500),
-            word("\"hello\".", 800, 900),
-        ]
-    );
-}
-
-#[test]
 fn seam_inserts_words_heard_between_the_cut_anchors() {
-    let recording = Recording::trim(vec![0.0; 40 * SECOND], &[segment(0, 640_000)]).unwrap();
-    let cuts = recording.cuts();
-    assert_eq!(cuts, [0, 242_400, 640_000]);
+    let recording = Recording::trim(vec![0.0; 40 * SECOND], &[0..640_000]);
+    assert_eq!(recording.cuts(), [0, 242_400, 640_000]);
     let timed_transcript = |text: &str, parts: &[(&str, i64, i64)]| Transcript {
         text: text.into(),
         words: parts
@@ -429,10 +382,7 @@ fn seam_inserts_words_heard_between_the_cut_anchors() {
         ),
     ];
     let mut replies = replies.into_iter();
-    let words = decode(&recording, &cuts, &Cancel::new(), |_| {
-        Ok(replies.next().expect("reply"))
-    })
-    .expect("decode");
+    let words = hear(&recording, || Ok(replies.next().expect("reply"))).expect("answers");
     assert_eq!(
         words,
         [
@@ -516,138 +466,4 @@ fn seam_insertion_keeps_times_monotone_and_refuses_a_far_time() {
         ]),
     );
     assert_eq!(right, right_words);
-}
-
-#[test]
-fn rule_output_has_no_empty_words_and_single_spaces() {
-    let mut words = timed("quote hello \" world unquote");
-    rules::apply(&mut words, &Settings::default());
-    assert_eq!(
-        words,
-        [word("\"hello", 200, 300), word("world\"", 600, 700)]
-    );
-}
-
-#[test]
-fn filler_removal_takes_fillers_their_comma_and_hands_the_capital_on() {
-    let mut words = timed("Um, I think, uh, the changes are ready.");
-    rules::remove_fillers(&mut words);
-    assert_eq!(
-        words,
-        [
-            word("I", 200, 300),
-            word("think", 400, 500),
-            word("the", 800, 900),
-            word("changes", 1000, 1100),
-            word("are", 1200, 1300),
-            word("ready.", 1400, 1500),
-        ]
-    );
-    for (input, expected) in [
-        ("Uh, the changes", "The changes"),
-        ("uh, the changes", "the changes"),
-        ("The changes, um, are ready.", "The changes are ready."),
-        ("ER is big", "ER is big"),
-        ("um", ""),
-        ("Um.", ""),
-        ("Um. Uh.", ""),
-        ("I said, um, hello.", "I said hello."),
-        ("Uh, 3rd time's the charm.", "3rd time's the charm."),
-        ("Uh, 3pm meeting.", "3pm meeting."),
-        ("Uh, über alles.", "Über alles."),
-        ("Uh, \"hello\" there", "\"Hello\" there"),
-        ("Uh, (hello) there", "(Hello) there"),
-        ("Uh, Übung", "Übung"),
-        ("Uh oh, that is bad.", "Uh oh, that is bad."),
-        ("Uh, oh no.", "Uh, oh no."),
-        ("uh huh.", "uh huh."),
-        ("Um hum, I agree.", "Um hum, I agree."),
-        ("But, um, the", "But the"),
-        ("I think, uh, the changes", "I think the changes"),
-        ("I think uh, the", "I think, the"),
-        ("But, um the", "But, the"),
-        ("I went home, uh. Then", "I went home. Then"),
-        ("I went home uh. Then", "I went home. Then"),
-        ("I went home. Uh. Then", "I went home. Then"),
-        ("\"Uh, hello,\" she said", "\"Hello,\" she said"),
-        ("\"Uh, um. Hello,\" she said", "\"Hello,\" she said"),
-        ("She said, “uh, um, hello.”", "She said, “hello.”"),
-        ("I like (uh, big) dogs.", "I like (big) dogs."),
-        ("\"Hello, uh,\" she said", "\"Hello,\" she said"),
-        ("\"Hello, uh,\" um, she said", "\"Hello,\" she said"),
-        ("\"Hello,\" um, she said", "\"Hello,\" she said"),
-        ("\"Hello, uh\", she said", "\"Hello\", she said"),
-        ("\"Hello uh, um.\" Then", "\"Hello.\" Then"),
-        ("\"Hello. Uh.\" Then", "\"Hello.\" Then"),
-        ("I (said, um) hello.", "I (said) hello."),
-        ("She said, \"Uh, um.\" Then", "She said. Then"),
-        ("He said \"Um\" and left.", "He said and left."),
-        ("He said \"(Um) hello.\" Then", "He said \"Hello.\" Then"),
-        ("He said (Um) hello.", "He said hello."),
-        ("\"Um,\" she said", "She said"),
-        ("\"Uh oh,\" she said", "\"Uh oh,\" she said"),
-        ("'Er, yes,' he said", "'Yes,' he said"),
-        ("Get 'er done.", "Get 'er done."),
-        ("Fire 'er up.", "Fire 'er up."),
-        (
-            "Here is the thing: uh, we should go.",
-            "Here is the thing: we should go.",
-        ),
-        (
-            "Here is the thing: um. We should go.",
-            "Here is the thing: We should go.",
-        ),
-        (
-            "Here is the thing; uh, we should go.",
-            "Here is the thing; we should go.",
-        ),
-        (
-            "Here is the thing; um. We should go.",
-            "Here is the thing; We should go.",
-        ),
-    ] {
-        let mut words = timed(input);
-        rules::remove_fillers(&mut words);
-        let text = words
-            .iter()
-            .map(|word| word.text.as_str())
-            .collect::<Vec<_>>()
-            .join(" ");
-        assert_eq!(text, expected, "{input:?}");
-    }
-}
-
-#[test]
-fn punctuation_off_lowers_and_trims_sentence_marks() {
-    for (input, expected) in [
-        (
-            "It costs $25.50, don't pay before 6:30.",
-            "it costs $25.50 don't pay before 6:30",
-        ),
-        ("\"Hello, meow.\"", "\"hello meow\""),
-        ("...", ""),
-        ("\"Hello,\"", "\"hello\""),
-        (".\"", "\""),
-        ("$25.50 don't 6:30.", "$25.50 don't 6:30"),
-        ("你好，世界。", "你好世界"),
-        ("你好 ， 世界 。", "你好 世界"),
-        ("价格25.50，太贵。", "价格25.50太贵"),
-        ("そう、です。", "そうです"),
-        ("مرحبا، كيف؟", "مرحبا كيف"),
-        ("αυτό· τι;", "αυτό τι"),
-        ("Wait…", "wait"),
-        ("！！", ""),
-    ] {
-        let mut words = timed(input);
-        punctuation::remove(&mut words);
-        let joined = words
-            .iter()
-            .map(|word| word.text.as_str())
-            .collect::<Vec<_>>()
-            .join(" ");
-        assert_eq!(joined, expected, "{input:?}");
-    }
-    let mut words = timed("\"Hello, , meow.");
-    punctuation::remove(&mut words);
-    assert_eq!(words, [word("\"hello", 0, 100), word("meow", 400, 500)]);
 }

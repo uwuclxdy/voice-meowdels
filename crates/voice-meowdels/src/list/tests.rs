@@ -42,6 +42,43 @@ fn nano() -> Value {
     entry("cohere-transcribe-2-nano", "cohere_v2", &["en", "de"])
 }
 
+fn words() -> Value {
+    json!({
+        "id": "english-words",
+        "revision": 2,
+        "name": "English words",
+        "author": "Somebody",
+        "job": "words",
+        "languages": ["en"],
+        "licence": "BSD-2-Clause-CMUDict",
+        "page": "https://example.com/words",
+        "bytes": 5,
+        "engine": {
+            "name": "tts_meowdels",
+            "min_version": "0.1.0",
+            "type": "english-words",
+            "files": {
+                "lexicon": "lexicon.bin",
+                "g2p": "g2p.bin",
+                "names": "names.tsv",
+                "shapes": "shapes.txt",
+            },
+        },
+        "files": [
+            file("lexicon.bin", 2),
+            file("g2p.bin", 1),
+            file("names.tsv", 1),
+            file("shapes.txt", 1),
+        ],
+    })
+}
+
+fn words_with(pointer: &str, value: Value) -> Value {
+    let mut entry = words();
+    *entry.pointer_mut(pointer).expect("a field of the entry") = value;
+    entry
+}
+
 /// `nano` with one value replaced.
 fn nano_with(pointer: &str, value: Value) -> Value {
     let mut entry = nano();
@@ -89,6 +126,43 @@ fn listening_offers_what_this_version_can_run_in_list_order() {
         let refused = store.install(other, &Cancel::new(), |_| {});
         assert_eq!(refused, Err(Error::EntryRefused), "{other:?}");
     }
+}
+
+#[test]
+fn words_offers_only_readable_word_entries_for_the_language() {
+    let listed = list(&[nano(), words()]);
+    let found: Vec<&str> = ids(listed.words("en")).into_iter().collect();
+    assert_eq!(found, ["english-words"]);
+    assert_eq!(ids(listed.words("de")), [""; 0]);
+    assert_eq!(ids(listed.listening(None)), ["cohere-transcribe-2-nano"]);
+
+    let refused = [
+        ("newer", words_with("/engine/min_version", json!("0.2.0"))),
+        ("other type", words_with("/engine/type", json!("other"))),
+        ("other engine", words_with("/engine/name", json!("other"))),
+        (
+            "wrong shapes name",
+            words_with("/engine/files/shapes", json!("g2p.bin")),
+        ),
+        (
+            "missing key",
+            words_with("/engine/files", json!({ "lexicon": "lexicon.bin" })),
+        ),
+        ("another job", words_with("/job", json!("listen"))),
+    ];
+    let store = Store::new("a folder nobody makes");
+    for (what, entry) in refused {
+        let listed = list(&[entry]);
+        assert_eq!(ids(listed.words("en")), [""; 0], "{what}");
+        let entry = listed.entries().first().unwrap_or_else(|| panic!("{what}"));
+        assert_eq!(
+            store.install_words(entry, &Cancel::new(), |_| {}),
+            Err(Error::EntryRefused),
+            "{what}"
+        );
+    }
+    let other_language = words_with("/languages", json!(["de"]));
+    assert_eq!(ids(list(&[other_language]).words("en")), [""; 0]);
 }
 
 #[test]
