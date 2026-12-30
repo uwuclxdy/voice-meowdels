@@ -4,15 +4,35 @@ use std::env;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use voice_meowdels::{ModelFiles, Settings};
+use voice_meowdels::{Error, ModelFiles, OwnWord, Settings, Software, WordList, Words};
 
 /// Parsed configuration values shared by the running server.
 pub(crate) struct Config {
     pub(crate) files: ModelFiles,
     pub(crate) port: u16,
     pub(crate) settings: Settings,
+    /// Both word lists a request picks from.
+    pub(crate) words: Option<WordLists>,
     /// How the configuration path is shown in startup errors.
     pub(crate) source: String,
+}
+
+/// The word lists a request picks from with `software_words`.
+#[derive(Clone, Debug)]
+pub(crate) struct WordLists {
+    pub(crate) off: WordList,
+    pub(crate) on: WordList,
+}
+
+impl WordLists {
+    /// The list for a request that says whether software words join the own words.
+    pub(crate) fn pick(&self, software: bool) -> WordList {
+        if software {
+            self.on.clone()
+        } else {
+            self.off.clone()
+        }
+    }
 }
 
 impl Config {
@@ -58,6 +78,14 @@ pub(crate) struct Values {
     pub(crate) files: ModelFiles,
     pub(crate) port: u16,
     pub(crate) settings: Settings,
+    pub(crate) words: Option<WordsConfig>,
+}
+
+/// The word settings before the files are opened.
+pub(crate) struct WordsConfig {
+    pub(crate) folder: PathBuf,
+    pub(crate) own: Vec<OwnWord>,
+    pub(crate) software: bool,
 }
 
 pub(crate) fn read() -> Result<Config, StartError> {
@@ -72,13 +100,52 @@ pub(crate) fn read() -> Result<Config, StartError> {
             StartError::at(&source, format!("cannot read file: {error}"))
         }
     })?;
-    let values = parse(&text).map_err(|message| StartError::at(&source, message))?;
+    let Values {
+        files,
+        port,
+        mut settings,
+        words,
+    } = parse(&text).map_err(|message| StartError::at(&source, message))?;
+    let words = match words {
+        None => None,
+        Some(words) => {
+            let loaded = Words::open(&words.folder)
+                .map_err(|error| StartError::at(&source, word_error(&error)))?;
+            let off = loaded
+                .list(&words.own, Software::Off)
+                .map_err(|error| StartError::at(&source, word_error(&error)))?;
+            let on = loaded
+                .list(&words.own, Software::On)
+                .map_err(|error| StartError::at(&source, word_error(&error)))?;
+            settings.repair = Some(if words.software {
+                on.clone()
+            } else {
+                off.clone()
+            });
+            Some(WordLists { off, on })
+        }
+    };
     Ok(Config {
-        files: values.files,
-        port: values.port,
-        settings: values.settings,
+        files,
+        port,
+        settings,
+        words,
         source,
     })
+}
+
+/// One sentence for a word file or own word the configuration cannot use.
+fn word_error(error: &Error) -> String {
+    match error {
+        Error::InvalidWords(_) => {
+            format!("key \"words\": {error}")
+        }
+        Error::OwnWordRefused { index } => format!(
+            "key \"settings.own_words[{index}]\": expected at least 3 sounds, at most 40 signs \
+             and 3 parts; signs such as + need sounds_like"
+        ),
+        _ => error.to_string(),
+    }
 }
 
 fn path_from_args() -> Result<PathBuf, StartError> {
@@ -143,7 +210,7 @@ pub(crate) fn parse(text: &str) -> Result<Values, String> {
     for key in table.keys() {
         if !matches!(
             key.as_str(),
-            "model" | "speech_finder" | "port" | "language" | "settings"
+            "model" | "speech_finder" | "port" | "language" | "words" | "settings"
         ) {
             return Err(format!("unknown key {key:?}"));
         }
@@ -156,6 +223,14 @@ pub(crate) fn parse(text: &str) -> Result<Values, String> {
             .ok_or_else(|| format!("key {key:?}: expected a string")),
     };
     let files = ModelFiles::new(string("model")?, string("speech_finder")?);
+    let words = match table.get("words") {
+        None => None,
+        Some(value) => {
+            Some(PathBuf::from(value.as_str().ok_or_else(|| {
+                "key \"words\": expected a string".to_owned()
+            })?))
+        }
+    };
     let port = match table.get("port") {
         None => 18_200,
         Some(value) => value
@@ -174,6 +249,8 @@ pub(crate) fn parse(text: &str) -> Result<Values, String> {
         }
     };
     let mut settings = Settings::default();
+    let mut own_words: Option<Vec<OwnWord>> = None;
+    let mut software_words: Option<bool> = None;
     if let Some(value) = table.get("settings") {
         let Some(section) = value.as_table() else {
             return Err("key \"settings\": expected a table".to_owned());
@@ -181,7 +258,12 @@ pub(crate) fn parse(text: &str) -> Result<Values, String> {
         for key in section.keys() {
             if !matches!(
                 key.as_str(),
-                "punctuation" | "spoken_quotes" | "remove_uh" | "remove_stutters"
+                "punctuation"
+                    | "spoken_quotes"
+                    | "remove_uh"
+                    | "remove_stutters"
+                    | "own_words"
+                    | "software_words"
             ) {
                 let path = format!("settings.{key}");
                 return Err(format!("unknown key {path:?}"));
@@ -200,11 +282,85 @@ pub(crate) fn parse(text: &str) -> Result<Values, String> {
                 })?;
             }
         }
+        if let Some(value) = section.get("own_words") {
+            own_words = Some(parse_own_words(value)?);
+        }
+        if let Some(value) = section.get("software_words") {
+            software_words = Some(value.as_bool().ok_or_else(|| {
+                "key \"settings.software_words\": expected true or false".to_owned()
+            })?);
+        }
     }
+    if words.is_none() && (own_words.is_some() || software_words.is_some()) {
+        let key = if own_words.is_some() {
+            "settings.own_words"
+        } else {
+            "settings.software_words"
+        };
+        return Err(format!("key {key:?}: needs key \"words\""));
+    }
+    if (own_words.is_some() || software_words == Some(true)) && language.as_deref() != Some("en") {
+        let key = if own_words.is_some() {
+            "settings.own_words"
+        } else {
+            "settings.software_words"
+        };
+        return Err(format!("key {key:?}: needs language = \"en\""));
+    }
+    let words = words.map(|folder| WordsConfig {
+        folder,
+        own: own_words.unwrap_or_default(),
+        software: software_words.unwrap_or(false),
+    });
     settings.language = language;
     Ok(Values {
         files,
         port,
         settings,
+        words,
     })
+}
+
+fn parse_own_words(value: &toml::Value) -> Result<Vec<OwnWord>, String> {
+    let Some(list) = value.as_array() else {
+        return Err("key \"settings.own_words\": expected a list of words".to_owned());
+    };
+    let mut own = Vec::with_capacity(list.len());
+    for (index, item) in list.iter().enumerate() {
+        let path = format!("settings.own_words[{index}]");
+        match item {
+            toml::Value::String(word) => own.push(OwnWord::new(word.as_str())),
+            toml::Value::Table(table) => {
+                for key in table.keys() {
+                    if !matches!(key.as_str(), "word" | "sounds_like") {
+                        let path = format!("{path}.{key}");
+                        return Err(format!("unknown key {path:?}"));
+                    }
+                }
+                let word = match table.get("word") {
+                    None => {
+                        return Err(format!("key {path:?}: missing key \"word\""));
+                    }
+                    Some(word) => word.as_str().ok_or_else(|| {
+                        format!("key {:?}: expected a string", format!("{path}.word"))
+                    })?,
+                };
+                match table.get("sounds_like") {
+                    None => own.push(OwnWord::new(word)),
+                    Some(like) => {
+                        let like = like.as_str().ok_or_else(|| {
+                            format!("key {:?}: expected a string", format!("{path}.sounds_like"))
+                        })?;
+                        own.push(OwnWord::said_like(word, like));
+                    }
+                }
+            }
+            _ => {
+                return Err(format!(
+                    "key {path:?}: expected a string or a table with word and sounds_like"
+                ));
+            }
+        }
+    }
+    Ok(own)
 }

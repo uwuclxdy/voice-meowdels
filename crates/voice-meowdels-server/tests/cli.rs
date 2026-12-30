@@ -173,6 +173,38 @@ fn every_bad_config_value_exits_one_with_one_sentence() {
             &format!("voice-meowdels-server: {}: {message}\n", config.display()),
         );
     }
+    let word_cases = [
+        ("words = 1\n", "key \"words\""),
+        (
+            "[settings]\nown_words = [\"psps\"]\n",
+            "key \"settings.own_words\"",
+        ),
+        (
+            "words = \"/w\"\n[settings]\nsoftware_words = \"yes\"\n",
+            "key \"settings.software_words\"",
+        ),
+    ];
+    for (index, (contents, key)) in word_cases.into_iter().enumerate() {
+        let base_text = "model = \"/m\"\nspeech_finder = \"/v\"\n";
+        let config = base.write(
+            &format!("word{index}.toml"),
+            &format!("{base_text}{contents}"),
+        );
+        let path = config.to_string_lossy().into_owned();
+        let output = run(&home, None, &["--config", &path]);
+        let text = one_sentence(&output);
+        assert!(text.contains(key), "{text}");
+    }
+}
+
+fn one_sentence(output: &Output) -> String {
+    assert_eq!(output.status.code(), Some(1), "stderr: {}", stderr(output));
+    let text = stderr(output);
+    let body = text
+        .strip_suffix('\n')
+        .expect("message ends with a newline");
+    assert!(!body.is_empty() && !body.contains('\n'), "{text}");
+    text
 }
 
 #[test]
@@ -233,6 +265,74 @@ fn bad_arguments_print_one_usage_sentence() {
         let output = run(home.path(), None, args);
         assert_one_line(&output, usage);
     }
+}
+
+fn word_files(base: &Path) -> PathBuf {
+    let folder = base.join("word-files");
+    fs::create_dir_all(&folder).expect("words folder");
+    fs::write(folder.join("lexicon.bin"), b"cloud\t1\x29\x2A\x45\x23\n").expect("lexicon");
+    fs::write(folder.join("names.tsv"), "zzqx\tK L AO1 TH\n").expect("names");
+    let head = br#"{"d":8,"heads":1,"ff":8,"enc":0,"dec":0}"#;
+    let matrices = 4 * 28 + 28 * 8 + 4 * 48 + 48 * 8 + 4 * 72 + 72 * 8 + 4 * 48 + 48 * 8;
+    let tail = 8 * 8 + 8 * 8 + (8 * 72 + 72 * 8);
+    let mut g2p = u32::try_from(head.len())
+        .expect("head")
+        .to_le_bytes()
+        .to_vec();
+    g2p.extend_from_slice(head);
+    g2p.resize(4 + head.len() + matrices + tail, 0);
+    fs::write(folder.join("g2p.bin"), g2p).expect("g2p");
+    fs::write(folder.join("shapes.txt"), "b c\nd e\n").expect("shapes");
+    folder
+}
+
+#[test]
+fn word_settings_name_the_key_and_hide_every_word() {
+    let base = TempDir::new("words");
+    let home = base.path().join("home");
+    fs::create_dir_all(&home).expect("home");
+    let words = word_files(base.path());
+
+    let missing = base.path().join("no-words");
+    let config = base.write(
+        "missing.toml",
+        &format!("model = \"/m\"\nspeech_finder = \"/v\"\nwords = {missing:?}\n"),
+    );
+    let path = config.to_string_lossy().into_owned();
+    let output = run(&home, None, &["--config", &path]);
+    let text = one_sentence(&output);
+    assert!(text.contains("key \"words\""), "{text}");
+    assert!(
+        text.contains(&missing.join("lexicon.bin").display().to_string()),
+        "{text}"
+    );
+
+    let secret = "Zzqx+";
+    let config = base.write(
+        "refused.toml",
+        &format!(
+            "model = \"/m\"\nspeech_finder = \"/v\"\nlanguage = \"en\"\nwords = {words:?}\n\
+             [settings]\nown_words = [{{ word = {secret:?} }}]\n"
+        ),
+    );
+    let path = config.to_string_lossy().into_owned();
+    let output = run(&home, None, &["--config", &path]);
+    let text = one_sentence(&output);
+    assert!(text.contains("key \"settings.own_words[0]\""), "{text}");
+    assert!(!text.contains(secret), "{text}");
+
+    let config = base.write(
+        "taken.toml",
+        &format!(
+            "model = \"/m\"\nspeech_finder = \"/v\"\nlanguage = \"en\"\nwords = {words:?}\n\
+             [settings]\nown_words = [\"zzqx\"]\nsoftware_words = true\n"
+        ),
+    );
+    let path = config.to_string_lossy().into_owned();
+    let output = run(&home, None, &["--config", &path]);
+    let text = one_sentence(&output);
+    assert!(text.contains("key \"model\""), "{text}");
+    assert!(!text.contains("zzqx"), "{text}");
 }
 
 #[test]

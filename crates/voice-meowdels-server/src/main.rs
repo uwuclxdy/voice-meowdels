@@ -55,7 +55,7 @@ async fn run() -> Result<(), StartError> {
             ))
         })?;
     log::write(&log::started(config.port));
-    let app = server::router(listener, config.settings.clone());
+    let app = server::router(listener, config.settings.clone(), config.words.clone());
     axum::serve(socket, app)
         .await
         .map_err(|_| config.fail("the server stopped unexpectedly"))?;

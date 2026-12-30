@@ -19,6 +19,7 @@ use tokio::sync::{Mutex, OwnedSemaphorePermit, Semaphore};
 use voice_meowdels::{Cancel, Error, Heard, Listener, Settings, Sound};
 
 use crate::audio;
+use crate::config::WordLists;
 use crate::log;
 
 pub(crate) const MAX_BODY: usize = 200_000_000;
@@ -60,18 +61,26 @@ impl Engine for Listener {
 }
 
 /// Build the router that serves both whisper paths with the given engine.
-pub(crate) fn router<E: Engine + 'static>(engine: E, defaults: Settings) -> Router {
-    router_with_budget(engine, defaults, Arc::new(Semaphore::new(HELD_BODY)))
+pub(crate) fn router<E: Engine + 'static>(
+    engine: E,
+    defaults: Settings,
+    words: Option<WordLists>,
+) -> Router {
+    router_with_budget(engine, defaults, words, Arc::new(Semaphore::new(HELD_BODY)))
 }
 
 pub(crate) fn router_with_budget<E: Engine + 'static>(
     engine: E,
     defaults: Settings,
+    words: Option<WordLists>,
     budget: Arc<Semaphore>,
 ) -> Router {
-    Router::new()
-        .fallback(handle::<E>)
-        .with_state((Arc::new(Mutex::new(engine)), defaults, budget))
+    Router::new().fallback(handle::<E>).with_state((
+        Arc::new(Mutex::new(engine)),
+        defaults,
+        words,
+        budget,
+    ))
 }
 
 #[derive(Debug, Default)]
@@ -227,8 +236,10 @@ fn unknown_language(code: &str, known: &[String]) -> String {
     )
 }
 
+type StateData<E> = (Arc<Mutex<E>>, Settings, Option<WordLists>, Arc<Semaphore>);
+
 async fn handle<E: Engine + 'static>(
-    State((queue, defaults, budget)): State<(Arc<Mutex<E>>, Settings, Arc<Semaphore>)>,
+    State((queue, defaults, words, budget)): State<StateData<E>>,
     request: Request,
 ) -> Response {
     let guard = RequestLog::new();
@@ -296,7 +307,10 @@ async fn handle<E: Engine + 'static>(
                     _ => return guard.fail(StatusCode::BAD_REQUEST, FORMAT_ERROR, "bad_request"),
                 };
             }
-            Some(name @ ("punctuation" | "spoken_quotes" | "remove_uh" | "remove_stutters")) => {
+            Some(
+                name @ ("punctuation" | "spoken_quotes" | "remove_uh" | "remove_stutters"
+                | "software_words"),
+            ) => {
                 let flag = match value.as_ref() {
                     b"true" => true,
                     b"false" => false,
@@ -309,7 +323,12 @@ async fn handle<E: Engine + 'static>(
                     "punctuation" => settings.punctuation = flag,
                     "spoken_quotes" => settings.spoken_quotes = flag,
                     "remove_uh" => settings.remove_uh = flag,
-                    _ => settings.remove_stutters = flag,
+                    "remove_stutters" => settings.remove_stutters = flag,
+                    _ => {
+                        if let Some(words) = &words {
+                            settings.repair = Some(words.pick(flag));
+                        }
+                    }
                 }
             }
             _ => {}

@@ -366,15 +366,60 @@ async fn serve(fake: Fake, defaults: Settings) -> Running {
     serve_with_limit(fake, defaults, server::HELD_BODY).await
 }
 
+async fn serve_words(fake: Fake, defaults: Settings, words: config::WordLists) -> Running {
+    serve_with(fake, defaults, Some(words), server::HELD_BODY).await
+}
+
 async fn serve_with_limit(fake: Fake, defaults: Settings, limit: usize) -> Running {
+    serve_with(fake, defaults, None, limit).await
+}
+
+async fn serve_with(
+    fake: Fake,
+    defaults: Settings,
+    words: Option<config::WordLists>,
+    limit: usize,
+) -> Running {
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
         .await
         .expect("bind test server");
     let port = listener.local_addr().expect("test address").port();
     let budget = Arc::new(tokio::sync::Semaphore::new(limit));
-    let app = server::router_with_budget(fake, defaults, Arc::clone(&budget));
+    let app = server::router_with_budget(fake, defaults, words, Arc::clone(&budget));
     let task = tokio::spawn(async move { axum::serve(listener, app).await });
     Running { port, task, budget }
+}
+
+/// Minimal word files, enough for `Words::open` and a list with one own word.
+fn word_lists() -> (config::WordLists, PathBuf) {
+    let folder = std::env::temp_dir().join(format!(
+        "voice-meowdels-server-words-{}",
+        std::process::id()
+    ));
+    drop(std::fs::remove_dir_all(&folder));
+    std::fs::create_dir_all(&folder).expect("words folder");
+    std::fs::write(folder.join("lexicon.bin"), b"cloud\t1\x29\x2A\x45\x23\n").expect("lexicon");
+    std::fs::write(folder.join("names.tsv"), "clauth\tK L AO1 TH\n").expect("names");
+    let head = br#"{"d":8,"heads":1,"ff":8,"enc":0,"dec":0}"#;
+    let matrices = 4 * 28 + 28 * 8 + 4 * 48 + 48 * 8 + 4 * 72 + 72 * 8 + 4 * 48 + 48 * 8;
+    let tail = 8 * 8 + 8 * 8 + (8 * 72 + 72 * 8);
+    let mut g2p = u32::try_from(head.len())
+        .expect("head")
+        .to_le_bytes()
+        .to_vec();
+    g2p.extend_from_slice(head);
+    g2p.resize(4 + head.len() + matrices + tail, 0);
+    std::fs::write(folder.join("g2p.bin"), g2p).expect("g2p");
+    std::fs::write(folder.join("shapes.txt"), "b c\nd e\n").expect("shapes");
+    let words = voice_meowdels::Words::open(&folder).expect("words");
+    let own = [voice_meowdels::OwnWord::new("clauth")];
+    let off = words
+        .list(&own, voice_meowdels::Software::Off)
+        .expect("off list");
+    let on = words
+        .list(&own, voice_meowdels::Software::On)
+        .expect("on list");
+    (config::WordLists { off, on }, folder)
 }
 
 #[test]
@@ -463,6 +508,60 @@ remove_stutters = true
             .expect("partial settings");
     let expected = changed(&Settings::default(), |settings| settings.remove_uh = true);
     assert_eq!(values.settings, expected);
+
+    let values = config::parse(
+        "model = \"/m\"\nspeech_finder = \"/v\"\nlanguage = \"en\"\nwords = \"/w\"\n\
+         [settings]\nown_words = [\"psps\", { word = \"clauth\", sounds_like = \"cloth\" }]\n\
+         software_words = true\n",
+    )
+    .expect("words config");
+    let words = values.words.expect("words");
+    assert_eq!(words.folder, PathBuf::from("/w"));
+    assert_eq!(
+        words.own,
+        [
+            voice_meowdels::OwnWord::new("psps"),
+            voice_meowdels::OwnWord::said_like("clauth", "cloth"),
+        ]
+    );
+    assert!(words.software);
+
+    let values = config::parse("model = \"/m\"\nspeech_finder = \"/v\"\nwords = \"/w\"\n")
+        .expect("words alone");
+    let words = values.words.expect("words");
+    assert!(words.own.is_empty() && !words.software);
+}
+
+#[test]
+fn word_settings_need_english() {
+    let base = "model = \"/m\"\nspeech_finder = \"/v\"\nwords = \"/w\"\n";
+    for (extra, expected) in [
+        (
+            "[settings]\nown_words = [\"psps\"]\n",
+            "key \"settings.own_words\": needs language = \"en\"",
+        ),
+        (
+            "[settings]\nsoftware_words = true\n",
+            "key \"settings.software_words\": needs language = \"en\"",
+        ),
+        (
+            "[settings]\nown_words = []\n",
+            "key \"settings.own_words\": needs language = \"en\"",
+        ),
+    ] {
+        for language in ["", "language = \"auto\"\n", "language = \"de\"\n"] {
+            let error = config::parse(&format!("{base}{language}{extra}"))
+                .err()
+                .expect("missing language");
+            assert_eq!(error, expected, "{language}{extra}");
+        }
+        assert!(
+            config::parse(&format!("{base}language = \"en\"\n{extra}")).is_ok(),
+            "{extra}"
+        );
+    }
+    config::parse(&format!("{base}[settings]\nsoftware_words = false\n"))
+        .expect("software_words = false needs no language");
 }
 
 #[test]
@@ -522,6 +621,61 @@ fn config_rejects_bad_values_with_one_sentence() {
         let error = config::parse(&text).err().expect("config error");
         assert_eq!(error, expected, "config: {text}");
         assert!(!error.contains('\n'));
+    }
+    let bad_words = [
+        ("words = 1\n", "key \"words\"", ""),
+        (
+            "[settings]\nown_words = [\"psps\"]\n",
+            "key \"settings.own_words\"",
+            "",
+        ),
+        (
+            "[settings]\nsoftware_words = true\n",
+            "key \"settings.software_words\"",
+            "",
+        ),
+        (
+            "[settings]\nown_words = \"psps\"\n",
+            "key \"settings.own_words\"",
+            "words = \"/w\"\n",
+        ),
+        (
+            "[settings]\nown_words = [1]\n",
+            "key \"settings.own_words[0]\"",
+            "words = \"/w\"\n",
+        ),
+        (
+            "[settings]\nown_words = [{}]\n",
+            "key \"settings.own_words[0]\"",
+            "words = \"/w\"\n",
+        ),
+        (
+            "[settings]\nown_words = [{ word = 1 }]\n",
+            "key \"settings.own_words[0].word\"",
+            "words = \"/w\"\n",
+        ),
+        (
+            "[settings]\nown_words = [{ word = \"a\", sounds_like = 1 }]\n",
+            "key \"settings.own_words[0].sounds_like\"",
+            "words = \"/w\"\n",
+        ),
+        (
+            "[settings]\nown_words = [{ word = \"a\", like = \"b\" }]\n",
+            "unknown key \"settings.own_words[0].like\"",
+            "words = \"/w\"\n",
+        ),
+        (
+            "[settings]\nsoftware_words = \"yes\"\n",
+            "key \"settings.software_words\"",
+            "words = \"/w\"\n",
+        ),
+    ];
+    for (extra, key, before) in bad_words {
+        let error = config::parse(&format!("{base}{before}{extra}"))
+            .err()
+            .expect("config error");
+        assert!(error.contains(key), "{error}");
+        assert!(!error.contains('\n'), "{error}");
     }
     let error = config::parse("model = \n").err().expect("syntax error");
     assert!(error.starts_with("invalid TOML at line "), "{error}");
@@ -593,6 +747,47 @@ async fn form_fields_reach_settings() {
         assert_eq!(entries.len(), index + 1);
         assert_eq!(entries[index].0, expected, "case {index}");
     }
+}
+
+#[tokio::test]
+async fn software_words_field_picks_the_list_and_hides_words() {
+    let (lists, folder) = word_lists();
+    let (fake, seen) = fake_engine(Mode::Marker);
+    let defaults = changed(&Settings::default(), |settings| {
+        settings.repair = Some(lists.off.clone());
+    });
+    let debug = format!("{lists:?}");
+    assert!(!debug.contains("clauth") && !debug.contains("cloud"));
+    let app = serve_words(fake, defaults.clone(), lists.clone()).await;
+    let port = app.port;
+    let cases = [
+        (vec![], settings_repair(&defaults, lists.off.clone())),
+        (
+            vec![("software_words", b"true".to_vec())],
+            settings_repair(&defaults, lists.on.clone()),
+        ),
+        (
+            vec![("software_words", b"false".to_vec())],
+            settings_repair(&defaults, lists.off.clone()),
+        ),
+    ];
+    for (index, (extra, expected)) in cases.into_iter().enumerate() {
+        let mut fields = vec![(
+            "file",
+            marker_wav(i16::try_from(index + 1).expect("sample")),
+        )];
+        fields.extend(extra);
+        let reply = post(port, "/inference", fields).await;
+        assert_eq!(reply.status, 200, "case {index}: {}", reply.text());
+        let entries = seen.entries();
+        assert_eq!(entries.len(), index + 1);
+        assert_eq!(entries[index].0, expected, "case {index}");
+    }
+    drop(std::fs::remove_dir_all(&folder));
+}
+
+fn settings_repair(base: &Settings, repair: voice_meowdels::WordList) -> Settings {
+    changed(base, |settings| settings.repair = Some(repair))
 }
 
 #[tokio::test]
@@ -741,6 +936,16 @@ async fn every_refusal_is_one_sentence_json() {
         r#"{"error":"punctuation must be true or false"}"#,
     );
     assert!(!reply.text().contains("yes"));
+
+    let reply = post(
+        port,
+        "/inference",
+        vec![("file", marker_wav(1)), ("software_words", b"yes".to_vec())],
+    )
+    .await;
+    assert_eq!(reply.status, 400, "{}", reply.text());
+    assert!(!reply.text().contains("yes"));
+    assert!(reply.text().contains("software_words"), "{}", reply.text());
 
     let reply = post(
         port,
