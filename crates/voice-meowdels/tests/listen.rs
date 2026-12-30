@@ -6,7 +6,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use voice_meowdels::{
-    Cancel, Device, Error, Heard, Listener, ModelFiles, OwnWord, Settings, Software, Sound, Words,
+    Cancel, Device, Error, Heard, Listener, ModelFiles, OwnWord, RemoveUh, Settings, Software,
+    Sound, Words,
 };
 
 fn files() -> ModelFiles {
@@ -317,7 +318,7 @@ fn english_rules_change_speech_as_configured() {
         cleaned.text
     );
     let mut no_uh = english();
-    no_uh.remove_uh = true;
+    no_uh.remove_uh = RemoveUh::All;
     let uh_only = hear(&mut listener, &stutters, &no_uh);
     println!("uh only: {}", uh_only.text);
     assert!(

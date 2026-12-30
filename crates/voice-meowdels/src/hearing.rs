@@ -123,8 +123,8 @@ impl Listener {
             timestamps: TimestampKind::Word,
             transcript_style: match (self.clean_style, settings.remove_uh) {
                 (false, _) => TranscriptStyle::Default,
-                (true, true) => TranscriptStyle::Clean,
-                (true, false) => TranscriptStyle::Verbatim,
+                (true, crate::RemoveUh::All) => TranscriptStyle::Clean,
+                (true, _) => TranscriptStyle::Verbatim,
             },
             ..RunOptions::default()
         };

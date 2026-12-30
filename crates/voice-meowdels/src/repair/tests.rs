@@ -59,6 +59,7 @@ fn word(text: &str, start_ms: u64, end_ms: u64) -> Word {
         text: text.into(),
         start_ms,
         end_ms,
+        hesitation_ms: None,
     }
 }
 
@@ -601,7 +602,7 @@ fn repair_runs_after_stutters_before_quotes_and_punctuation() {
     let text = "for the, for the deep seek";
     assert_eq!(written(text, &stutters), "for the DeepSeek");
     let hesitations = Settings {
-        remove_uh: true,
+        remove_uh: crate::RemoveUh::All,
         ..settings.clone()
     };
     assert_eq!(written("uh Clouth", &hesitations), "clauth");

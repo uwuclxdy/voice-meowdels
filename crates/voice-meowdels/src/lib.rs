@@ -110,16 +110,29 @@ impl fmt::Debug for Sound<'_> {
     }
 }
 
+/// What to do with filled pauses such as `uh` and `um`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum RemoveUh {
+    /// Keep them.
+    #[default]
+    No,
+    /// Leave out those shorter than 0.45 s, in English only.
+    Short,
+    /// Leave out every one: a model's clean style, or by rule for English.
+    All,
+}
+
 /// Options for one recording. By default the model chooses the language and keeps fillers.
 ///
 /// Later versions can add options, so start from the defaults and set what you need:
 ///
 /// ```
-/// use voice_meowdels::Settings;
+/// use voice_meowdels::{RemoveUh, Settings};
 ///
 /// let mut settings = Settings::default();
 /// settings.language = Some("en".into());
-/// settings.remove_uh = true;
+/// settings.remove_uh = RemoveUh::All;
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -134,9 +147,8 @@ pub struct Settings {
     pub punctuation: bool,
     /// Interpret spoken English quotation marks. On by default.
     pub spoken_quotes: bool,
-    /// Remove filled pauses such as `uh` and `um`: a model's clean style, or by rule
-    /// for English. Off by default.
-    pub remove_uh: bool,
+    /// What to do with filled pauses such as `uh` and `um`. Keep them by default.
+    pub remove_uh: RemoveUh,
     /// Remove repeated English false starts. Off by default.
     pub remove_stutters: bool,
     /// Repair misheard words from this list. Off by default.
@@ -157,7 +169,7 @@ impl Default for Settings {
             language: None,
             punctuation: true,
             spoken_quotes: true,
-            remove_uh: false,
+            remove_uh: RemoveUh::No,
             remove_stutters: false,
             repair: None,
             live_dots: false,
@@ -169,7 +181,7 @@ impl Default for Settings {
 ///
 /// ```compile_fail,E0639
 /// let settings = voice_meowdels::Settings {
-///     remove_uh: true,
+///     remove_uh: voice_meowdels::RemoveUh::All,
 ///     ..voice_meowdels::Settings::default()
 /// };
 /// ```
@@ -186,6 +198,7 @@ pub struct Word {
     pub start_ms: u64,
     /// Milliseconds from the start of the original recording to the end of the last part.
     pub end_ms: u64,
+    pub(crate) hesitation_ms: Option<u64>,
 }
 
 impl fmt::Debug for Word {

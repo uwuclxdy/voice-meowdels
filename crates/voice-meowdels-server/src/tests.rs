@@ -6,7 +6,7 @@ use std::sync::{Arc, Condvar, Mutex as StdMutex, mpsc};
 use std::thread;
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
-use voice_meowdels::{Cancel, Error, Heard, Settings, Sound};
+use voice_meowdels::{Cancel, Error, Heard, RemoveUh, Settings, Sound};
 
 use crate::server::{self, Engine};
 use crate::{audio, config, log};
@@ -23,6 +23,7 @@ const AUDIO_ERROR: &str =
 const SOUND_ERROR: &str =
     r#"{"error":"the WAV needs a rate of 8000 to 192000 Hz and complete, finite samples"}"#;
 const LANGUAGE_ERROR: &str = r#"{"error":"language must be a language code such as en or auto"}"#;
+const REMOVE_UH_ERROR: &str = r#"{"error":"remove_uh must be true, false or short"}"#;
 const FORMAT_ERROR: &str = r#"{"error":"response_format must be json or text"}"#;
 const ENGINE_ERROR: &str = r#"{"error":"speech recognition failed"}"#;
 
@@ -494,7 +495,7 @@ remove_stutters = true
         settings.language = Some("en".into());
         settings.punctuation = false;
         settings.spoken_quotes = false;
-        settings.remove_uh = true;
+        settings.remove_uh = RemoveUh::All;
         settings.remove_stutters = true;
     });
     assert_eq!(values.settings, expected);
@@ -506,8 +507,27 @@ remove_stutters = true
     let values =
         config::parse("model = \"/m\"\nspeech_finder = \"/v\"\n[settings]\nremove_uh = true\n")
             .expect("partial settings");
-    let expected = changed(&Settings::default(), |settings| settings.remove_uh = true);
+    let expected = changed(&Settings::default(), |settings| {
+        settings.remove_uh = RemoveUh::All;
+    });
     assert_eq!(values.settings, expected);
+
+    for (value, remove_uh) in [
+        ("false", RemoveUh::No),
+        ("true", RemoveUh::All),
+        ("\"short\"", RemoveUh::Short),
+    ] {
+        let lang = if remove_uh == RemoveUh::Short {
+            "language = \"en\"\n"
+        } else {
+            ""
+        };
+        let values = config::parse(&format!(
+            "model = \"/m\"\nspeech_finder = \"/v\"\n{lang}[settings]\nremove_uh = {value}\n"
+        ))
+        .expect("remove_uh value");
+        assert_eq!(values.settings.remove_uh, remove_uh, "{value}");
+    }
 
     let values = config::parse(
         "model = \"/m\"\nspeech_finder = \"/v\"\nlanguage = \"en\"\nwords = \"/w\"\n\
@@ -562,6 +582,19 @@ fn word_settings_need_english() {
     }
     config::parse(&format!("{base}[settings]\nsoftware_words = false\n"))
         .expect("software_words = false needs no language");
+    for language in ["", "language = \"auto\"\n", "language = \"de\"\n"] {
+        let error = config::parse(&format!(
+            "model = \"/m\"\nspeech_finder = \"/v\"\n{language}[settings]\nremove_uh = \"short\"\n"
+        ))
+        .err()
+        .expect("missing language");
+        assert_eq!(
+            error, "key \"settings.remove_uh\": \"short\" needs language = \"en\"",
+            "{language}"
+        );
+    }
+    config::parse("model = \"/m\"\nspeech_finder = \"/v\"\nlanguage = \"en\"\n[settings]\nremove_uh = \"short\"\n")
+        .expect("short in English");
 }
 
 #[test]
@@ -615,6 +648,18 @@ fn config_rejects_bad_values_with_one_sentence() {
         (
             format!("{base}[settings]\npunctuation = \"yes\"\n"),
             "key \"settings.punctuation\": expected true or false",
+        ),
+        (
+            format!("{base}[settings]\nremove_uh = \"long\"\n"),
+            "key \"settings.remove_uh\": expected true, false or \"short\"",
+        ),
+        (
+            format!("{base}[settings]\nremove_uh = \"\"\n"),
+            "key \"settings.remove_uh\": expected true, false or \"short\"",
+        ),
+        (
+            format!("{base}[settings]\nremove_uh = 1\n"),
+            "key \"settings.remove_uh\": expected true, false or \"short\"",
         ),
     ];
     for (text, expected) in cases {
@@ -686,6 +731,7 @@ async fn form_fields_reach_settings() {
     let (fake, seen) = fake_engine(Mode::Marker);
     let defaults = changed(&Settings::default(), |settings| {
         settings.language = Some("de".into());
+        settings.remove_uh = RemoveUh::All;
     });
     let app = serve(fake, defaults.clone()).await;
     let port = app.port;
@@ -712,7 +758,7 @@ async fn form_fields_reach_settings() {
         ),
         (
             vec![("file", marker_wav(6)), ("remove_uh", b"true".to_vec())],
-            changed(&defaults, |settings| settings.remove_uh = true),
+            changed(&defaults, |settings| settings.remove_uh = RemoveUh::All),
         ),
         (
             vec![
@@ -732,7 +778,26 @@ async fn form_fields_reach_settings() {
                 ("remove_uh", b"false".to_vec()),
                 ("remove_stutters", b"false".to_vec()),
             ],
-            defaults.clone(),
+            changed(&defaults, |settings| settings.remove_uh = RemoveUh::No),
+        ),
+        (
+            vec![("file", marker_wav(9)), ("remove_uh", b"short".to_vec())],
+            changed(&defaults, |settings| settings.remove_uh = RemoveUh::Short),
+        ),
+        (
+            vec![("file", marker_wav(10)), ("remove_uh", b"false".to_vec())],
+            changed(&defaults, |settings| settings.remove_uh = RemoveUh::No),
+        ),
+        (
+            vec![
+                ("file", marker_wav(11)),
+                ("language", b"en".to_vec()),
+                ("remove_uh", b"short".to_vec()),
+            ],
+            changed(&defaults, |settings| {
+                settings.language = Some("en".into());
+                settings.remove_uh = RemoveUh::Short;
+            }),
         ),
     ];
     for (index, (fields, expected)) in cases.into_iter().enumerate() {
@@ -936,6 +1001,16 @@ async fn every_refusal_is_one_sentence_json() {
         r#"{"error":"punctuation must be true or false"}"#,
     );
     assert!(!reply.text().contains("yes"));
+
+    for value in [&b"long"[..], b"1", b"Short", b""] {
+        let reply = post(
+            port,
+            "/inference",
+            vec![("file", marker_wav(1)), ("remove_uh", value.to_vec())],
+        )
+        .await;
+        assert_json(&reply, 400, REMOVE_UH_ERROR);
+    }
 
     let reply = post(
         port,

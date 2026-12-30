@@ -160,7 +160,27 @@ fn every_bad_config_value_exits_one_with_one_sentence() {
         ),
         (
             "model = \"/m\"\nspeech_finder = \"/v\"\n[settings]\nremove_uh = \"yes\"\n",
-            "key \"settings.remove_uh\": expected true or false".to_owned(),
+            "key \"settings.remove_uh\": expected true, false or \"short\"".to_owned(),
+        ),
+        (
+            "model = \"/m\"\nspeech_finder = \"/v\"\n[settings]\nremove_uh = \"long\"\n",
+            "key \"settings.remove_uh\": expected true, false or \"short\"".to_owned(),
+        ),
+        (
+            "model = \"/m\"\nspeech_finder = \"/v\"\n[settings]\nremove_uh = \"\"\n",
+            "key \"settings.remove_uh\": expected true, false or \"short\"".to_owned(),
+        ),
+        (
+            "model = \"/m\"\nspeech_finder = \"/v\"\n[settings]\nremove_uh = 1\n",
+            "key \"settings.remove_uh\": expected true, false or \"short\"".to_owned(),
+        ),
+        (
+            "model = \"/m\"\nspeech_finder = \"/v\"\n[settings]\nremove_uh = \"short\"\n",
+            "key \"settings.remove_uh\": \"short\" needs language = \"en\"".to_owned(),
+        ),
+        (
+            "model = \"/m\"\nspeech_finder = \"/v\"\nlanguage = \"de\"\n[settings]\nremove_uh = \"short\"\n",
+            "key \"settings.remove_uh\": \"short\" needs language = \"en\"".to_owned(),
         ),
         ("model = \n", "invalid TOML at line 1".to_owned()),
     ];

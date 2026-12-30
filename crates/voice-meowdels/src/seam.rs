@@ -76,6 +76,7 @@ fn repair_gap(left: &mut [Word], right: &mut Vec<Word>, heard: &[Word], keys: &[
             text: w.text.clone(),
             start_ms: w.start_ms.clamp(end_left, start_right),
             end_ms: w.end_ms.clamp(end_left, start_right),
+            hesitation_ms: w.hesitation_ms,
         }),
     );
 }

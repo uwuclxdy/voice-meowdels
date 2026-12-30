@@ -4,7 +4,8 @@
 //!
 //! `NANO_MODEL`, `ULTRA_MODEL` and `SPEECH_FINDER` name the models, `WORDS_DATA` the folder of
 //! word files, and `CLIPS_JSONL` a list of recordings of people, one JSON object with `wav` on
-//! each line. `LIVE_WAVS` is a folder of 16 kHz recordings of a computer voice, named as below.
+//! each line. `LIVE_WAVS` is a folder of 16 kHz recordings of a computer voice, named as below,
+//! and `LONG_UH_WAV` one 16 kHz recording with a long and a short hesitation.
 
 use std::path::{Path, PathBuf};
 use std::sync::Barrier;
@@ -12,6 +13,7 @@ use std::time::{Duration, Instant};
 use std::{env, fs, thread};
 
 use super::*;
+use crate::rules::is_filler;
 use crate::words::{joined, letters};
 use crate::{Device, ModelFiles, OwnWord, Software, Sound, WordList, Words};
 
@@ -196,7 +198,11 @@ fn finish_gives_what_listen_gives() {
             ..english()
         },
         Settings {
-            remove_uh: true,
+            remove_uh: crate::RemoveUh::All,
+            ..english()
+        },
+        Settings {
+            remove_uh: crate::RemoveUh::Short,
             ..english()
         },
         Settings {
@@ -261,7 +267,7 @@ fn finish_gives_what_listen_gives() {
 #[ignore = "needs NANO_MODEL, ULTRA_MODEL, SPEECH_FINDER, WORDS_DATA and LIVE_WAVS"]
 fn most_text_is_fixed_while_three_minutes_are_spoken() {
     let settings = Settings {
-        remove_uh: true,
+        remove_uh: crate::RemoveUh::All,
         remove_stutters: true,
         repair: Some(own_words()),
         ..english()
@@ -287,6 +293,87 @@ fn most_text_is_fixed_while_three_minutes_are_spoken() {
         );
         assert!(fixed.len() * 10 >= finished.len() * 8);
     }
+}
+
+#[test]
+#[ignore = "needs NANO_MODEL, SPEECH_FINDER, LIVE_WAVS and LONG_UH_WAV"]
+fn short_keeps_a_long_hesitation_and_leaves_a_short_one_out() {
+    let mut listener = load("NANO_MODEL");
+    let settings = Settings {
+        remove_uh: crate::RemoveUh::Short,
+        ..english()
+    };
+    for name in [OPENS, CLOSES, QUOTE_OF_40, QUOTE_OF_60, ONE_SENTENCE, MIXED] {
+        let mut watched = Watched::new(&mut listener, &settings);
+        watched.looks(&[voice(name), silence(1)].concat());
+        assert!(!watched.last.fixed.is_empty(), "{name}");
+    }
+    let sound = wav(Path::new(
+        &env::var_os("LONG_UH_WAV").expect("set LONG_UH_WAV"),
+    ));
+    let plain = Settings {
+        remove_uh: crate::RemoveUh::No,
+        spoken_quotes: false,
+        ..english()
+    };
+    let heard = listen(&mut listener, &sound, &plain);
+    let hesitations: Vec<_> = heard
+        .words
+        .iter()
+        .filter(|word| is_filler(&word.text))
+        .collect();
+    let long = hesitations
+        .iter()
+        .find(|word| word.hesitation_ms.is_some_and(|ms| ms >= 450))
+        .expect("a long hesitation");
+    let short = hesitations
+        .iter()
+        .find(|word| word.hesitation_ms.is_some_and(|ms| ms < 450))
+        .expect("a short hesitation");
+    let (long_letters, short_letters) = (letters(&long.text), letters(&short.text));
+    assert_ne!(
+        long_letters, short_letters,
+        "long and short need different words"
+    );
+    let long_ms = long.hesitation_ms.expect("long length");
+    let short_ms = short.hesitation_ms.expect("short length");
+    println!(
+        "long {} at {}..{} ms, {long_ms} ms; short {} at {}..{} ms, {short_ms} ms",
+        long.text, long.start_ms, long.end_ms, short.text, short.start_ms, short.end_ms
+    );
+    let mut watched = Watched::new(&mut listener, &settings);
+    let mut entered = None;
+    for (at, chunk) in sound.chunks(SECOND / 10).enumerate() {
+        let text = watched.look(chunk);
+        let fixed = words(&text.fixed);
+        assert!(
+            !fixed.contains(&short_letters),
+            "short in fixed at {} ms",
+            at * 100
+        );
+        assert!(
+            !words(&text.open).contains(&short_letters),
+            "short in open at {} ms",
+            at * 100
+        );
+        if fixed.contains(&long_letters) {
+            entered.get_or_insert(at);
+        }
+    }
+    let last = watched.last.clone();
+    let entered = entered.expect("long hesitation fixed before finish");
+    assert!(words(&last.fixed).contains(&long_letters));
+    assert!(!words(&last.open).contains(&short_letters));
+    let finished = watched.finish();
+    let finish_words = words(&finished.text);
+    assert!(finish_words.contains(&long_letters), "{}", finished.text);
+    assert!(!finish_words.contains(&short_letters), "{}", finished.text);
+    println!(
+        "long in fixed from look {entered} ({} ms), last fixed `{}`, finish `{}`",
+        entered * 100,
+        last.fixed,
+        finished.text
+    );
 }
 
 #[test]

@@ -239,6 +239,7 @@ fn replaced(entry: &Entry, run: &[Part<'_>], words: &[Written]) -> Vec<Written> 
             end_ms: first.start_ms + time * (at + 1) / count,
             origins: origins.clone(),
             last: last.last,
+            hesitation_ms: None,
         })
         .collect()
 }

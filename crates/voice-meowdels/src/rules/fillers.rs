@@ -1,29 +1,33 @@
-//! The hesitation rule, for English on a model without a clean transcript style.
+//! The hesitation rule, for English: all hesitations, or only the short ones.
 
 use super::stutters;
+use crate::RemoveUh;
 use crate::punctuation::is_quote;
 use crate::words::Written;
 
-/// Removes hesitation fillers with the commas around them, handing a removed
-/// word's capital and opening marks to the next word, and its closing marks and
-/// sentence end to the word before. Marks around nothing but fillers go too. A
-/// word ending in a colon or semicolon takes no comma or sentence end from a
-/// filler, a capital is dropped only when no mark it opened stays open, and an
-/// unclosed `'er` is no filler.
-pub(crate) fn remove_fillers(words: &mut Vec<Written>) {
+const SHORT_MS: u64 = 450;
+
+/// Removes hesitation fillers (all of them with `All`, the short ones with `Short`) with the
+/// commas around them, handing a removed word's capital and opening marks to the next word, and
+/// its closing marks and sentence end to the word before. Marks around nothing but fillers go too.
+/// A word ending in a colon or semicolon takes no comma or sentence end from a filler, a capital is
+/// dropped only when no mark it opened stays open, and an unclosed `'er` is no filler.
+pub(crate) fn remove_fillers(words: &mut Vec<Written>, remove: RemoveUh) {
     let all = std::mem::take(words);
     let mut kept = Vec::with_capacity(all.len());
     let mut capitalize = false;
+    // Within a run of removed fillers: whether a comma stood before the run.
+    let mut run: Option<bool> = None;
     // The opening marks of removed fillers, on their way to the next word.
     let mut opened = String::new();
     let mut i = 0;
     while let Some(word) = all.get(i) {
         i += 1;
+        let short = word.hesitation_ms.is_some_and(|ms| ms < SHORT_MS);
+        let hesitation = is_filler(&word.text)
+            && (remove == RemoveUh::All || remove == RemoveUh::Short && short);
         // `Uh oh`, `uh huh`, `um hum` and the like are words, not hesitations.
-        if !is_filler(&word.text)
-            || followed_by_pair(&all, i)
-            || unclosed_apostrophe(&all[i..], &word.text)
-        {
+        if !hesitation || followed_by_pair(&all, i) || unclosed_apostrophe(&all[i..], &word.text) {
             let mut word = word.clone();
             word.text.insert_str(0, &opened);
             opened.clear();
@@ -32,8 +36,10 @@ pub(crate) fn remove_fillers(words: &mut Vec<Written>) {
                 capitalize = false;
             }
             kept.push(word);
+            run = None;
             continue;
         }
+        let comma_before = *run.get_or_insert_with(|| has_comma_before(&kept));
         capitalize |= starts_capital(&word.text);
         let (before, after) = word
             .text
@@ -58,7 +64,7 @@ pub(crate) fn remove_fillers(words: &mut Vec<Written>) {
         // Behind an open mark the filler began a quotation of its own: its comma or sentence
         // end is none of the word before.
         if opened.is_empty() {
-            hand_back(&mut kept, &marks, all[i - 1].last);
+            hand_back(&mut kept, &marks, comma_before, all[i - 1].last);
         }
         if closes_fillers && opened.is_empty() {
             capitalize &= kept
@@ -66,12 +72,17 @@ pub(crate) fn remove_fillers(words: &mut Vec<Written>) {
                 .is_none_or(|last: &Written| ends_sentence(&last.text));
         }
     }
+    // The comma stood between the last word and the hesitation.
+    if run.is_some() && has_comma_before(&kept) {
+        remove_comma_before(&mut kept);
+    }
     *words = kept;
 }
 
 /// Give the marks behind a removed filler to the word before it. They come from the heard word
-/// `source`.
-fn hand_back(kept: &mut Vec<Written>, marks: &str, source: usize) {
+/// `source`. A comma goes with the run of fillers when one stood before it (`comma_before`), and
+/// is kept once when it only stood in it.
+fn hand_back(kept: &mut Vec<Written>, marks: &str, comma_before: bool, source: usize) {
     if marks.contains(is_closing_mark) {
         while has_comma_before(kept) {
             remove_comma_before(kept);
@@ -92,8 +103,10 @@ fn hand_back(kept: &mut Vec<Written>, marks: &str, source: usize) {
     } else if marks.contains(is_sentence_mark) {
         hand_sentence_end(kept, &marks.replace(',', ""), source);
     } else if marks.contains(',') {
-        if has_comma_before(kept) {
-            remove_comma_before(kept);
+        if comma_before {
+            if has_comma_before(kept) {
+                remove_comma_before(kept);
+            }
         } else if let Some(prev) = kept.last_mut()
             && !ends_sentence(&prev.text)
             && !ends_clause(&prev.text)

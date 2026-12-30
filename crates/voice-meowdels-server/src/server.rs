@@ -16,7 +16,7 @@ use axum::response::{IntoResponse, Response};
 use http_body::Frame;
 use serde::Serialize;
 use tokio::sync::{Mutex, OwnedSemaphorePermit, Semaphore};
-use voice_meowdels::{Cancel, Error, Heard, Listener, Settings, Sound};
+use voice_meowdels::{Cancel, Error, Heard, Listener, RemoveUh, Settings, Sound};
 
 use crate::audio;
 use crate::config::WordLists;
@@ -36,6 +36,7 @@ const AUDIO_ERROR: &str =
     "file must be a WAV with 16, 24 or 32 bit integer or 32 bit float samples";
 const SOUND_ERROR: &str = "the WAV needs a rate of 8000 to 192000 Hz and complete, finite samples";
 const LANGUAGE_ERROR: &str = "language must be a language code such as en or auto";
+const REMOVE_UH_ERROR: &str = "remove_uh must be true, false or short";
 const FORMAT_ERROR: &str = "response_format must be json or text";
 const ENGINE_ERROR: &str = "speech recognition failed";
 
@@ -307,9 +308,18 @@ async fn handle<E: Engine + 'static>(
                     _ => return guard.fail(StatusCode::BAD_REQUEST, FORMAT_ERROR, "bad_request"),
                 };
             }
+            Some("remove_uh") => {
+                settings.remove_uh = match value.as_ref() {
+                    b"true" => RemoveUh::All,
+                    b"false" => RemoveUh::No,
+                    b"short" => RemoveUh::Short,
+                    _ => {
+                        return guard.fail(StatusCode::BAD_REQUEST, REMOVE_UH_ERROR, "bad_request");
+                    }
+                };
+            }
             Some(
-                name @ ("punctuation" | "spoken_quotes" | "remove_uh" | "remove_stutters"
-                | "software_words"),
+                name @ ("punctuation" | "spoken_quotes" | "remove_stutters" | "software_words"),
             ) => {
                 let flag = match value.as_ref() {
                     b"true" => true,
@@ -322,7 +332,6 @@ async fn handle<E: Engine + 'static>(
                 match name {
                     "punctuation" => settings.punctuation = flag,
                     "spoken_quotes" => settings.spoken_quotes = flag,
-                    "remove_uh" => settings.remove_uh = flag,
                     "remove_stutters" => settings.remove_stutters = flag,
                     _ => {
                         if let Some(words) = &words {

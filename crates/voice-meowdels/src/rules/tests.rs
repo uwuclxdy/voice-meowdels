@@ -15,6 +15,7 @@ fn word(text: &str, start_ms: u64, end_ms: u64) -> Word {
         text: text.into(),
         start_ms,
         end_ms,
+        hesitation_ms: None,
     }
 }
 
@@ -34,6 +35,10 @@ fn heard(text: &str) -> Vec<Word> {
     } else {
         timed(text)
     }
+}
+
+fn all_fillers(words: &mut Vec<Written>) {
+    remove_fillers(words, RemoveUh::All);
 }
 
 /// Check what one rule makes of a text, also when it comes word by word in a live call.
@@ -117,7 +122,7 @@ fn filler_removal_takes_fillers_their_comma_and_hands_the_capital_on() {
     assert_eq!(
         ruled(
             &timed("Um, I think, uh, the changes are ready."),
-            remove_fillers
+            all_fillers
         ),
         [
             word("I", 200, 300),
@@ -154,6 +159,13 @@ fn filler_removal_takes_fillers_their_comma_and_hands_the_capital_on() {
         ("I went home, uh. Then", "I went home. Then"),
         ("I went home uh. Then", "I went home. Then"),
         ("I went home. Uh. Then", "I went home. Then"),
+        ("It's, uh, uh, a lot", "It's a lot"),
+        ("It's, uh, um, uh, a lot", "It's a lot"),
+        ("I think uh, um, the", "I think, the"),
+        ("I think uh, um, uh, the", "I think, the"),
+        ("I went home, uh", "I went home"),
+        ("I went home uh,", "I went home"),
+        ("I went home, uh um.", "I went home."),
         ("\"Uh, hello,\" she said", "\"Hello,\" she said"),
         ("\"Uh, um. Hello,\" she said", "\"Hello,\" she said"),
         ("She said, “uh, um, hello.”", "She said, “hello.”"),
@@ -191,8 +203,86 @@ fn filler_removal_takes_fillers_their_comma_and_hands_the_capital_on() {
             "Here is the thing; We should go.",
         ),
     ] {
-        check_rule(input, expected, remove_fillers);
+        check_rule(input, expected, all_fillers);
     }
+}
+
+fn short_fillers(input: &str, lengths: &[u64]) -> Vec<Word> {
+    let mut lengths = lengths.iter();
+    let mut heard = heard(input);
+    for word in &mut heard {
+        if is_filler(&word.text) {
+            word.hesitation_ms = Some(*lengths.next().expect("length for each filler"));
+        }
+    }
+    let mut words = Written::all(&heard);
+    remove_fillers(&mut words, RemoveUh::Short);
+    words.into_iter().map(Word::from).collect()
+}
+
+#[test]
+fn short_removal_takes_only_hesitations_below_450_ms() {
+    for (input, lengths, expected) in [
+        ("Can I ask, uh, when", &[300][..], "Can I ask when"),
+        ("Can I ask, uh, when", &[440][..], "Can I ask when"),
+        ("Can I ask, uh, when", &[450][..], "Can I ask, uh, when"),
+        ("Can I ask, uh, when", &[700][..], "Can I ask, uh, when"),
+        ("Uh, tell him", &[300][..], "Tell him"),
+        ("uh huh", &[300][..], "uh huh"),
+        ("Um, uh, okay.", &[700, 300][..], "Um okay."),
+        ("I went home, uh", &[300][..], "I went home"),
+        ("I went home, uh", &[700][..], "I went home, uh"),
+    ] {
+        let words = short_fillers(input, lengths);
+        assert_eq!(text(&words), expected, "{input:?}");
+        assert!(words.iter().all(|word| !word.text.contains(' ')));
+    }
+    let words = short_fillers("Um, uh, okay.", &[700, 300]);
+    assert_eq!(
+        words
+            .iter()
+            .map(|word| (word.text.as_str(), word.start_ms, word.end_ms))
+            .collect::<Vec<_>>(),
+        [("Um", 0, 100), ("okay.", 400, 500)]
+    );
+    assert_eq!(words[0].hesitation_ms, Some(700));
+    // Without a measured length a hesitation is kept.
+    assert_eq!(
+        text(&ruled(&timed("Can I ask, uh, when"), |words| {
+            remove_fillers(words, RemoveUh::Short);
+        })),
+        "Can I ask, uh, when"
+    );
+}
+
+#[test]
+fn short_removal_runs_in_english_only() {
+    let mut heard = heard("Uh, hello");
+    heard[0].hesitation_ms = Some(100);
+    let spoken = Spoken {
+        words: heard,
+        allowed: Vec::new(),
+    };
+    let written = |settings: &Settings| {
+        let rules = Rules::new(settings, false);
+        let (words, _) = rules.write(&spoken, spoken.words.len(), &mut repair::Settled::default());
+        let words: Vec<Word> = words.into_iter().map(Word::from).collect();
+        text(&words)
+    };
+    for language in [None, Some("de".into())] {
+        let settings = Settings {
+            language,
+            remove_uh: RemoveUh::Short,
+            ..Settings::default()
+        };
+        assert_eq!(written(&settings), "Uh, hello");
+    }
+    let english = Settings {
+        language: Some("en".into()),
+        remove_uh: RemoveUh::Short,
+        ..Settings::default()
+    };
+    assert_eq!(written(&english), "Hello");
 }
 
 #[test]

@@ -4,7 +4,7 @@ use std::env;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use voice_meowdels::{Error, ModelFiles, OwnWord, Settings, Software, WordList, Words};
+use voice_meowdels::{Error, ModelFiles, OwnWord, RemoveUh, Settings, Software, WordList, Words};
 
 /// Parsed configuration values shared by the running server.
 pub(crate) struct Config {
@@ -272,7 +272,6 @@ pub(crate) fn parse(text: &str) -> Result<Values, String> {
         for (key, slot) in [
             ("punctuation", &mut settings.punctuation),
             ("spoken_quotes", &mut settings.spoken_quotes),
-            ("remove_uh", &mut settings.remove_uh),
             ("remove_stutters", &mut settings.remove_stutters),
         ] {
             if let Some(value) = section.get(key) {
@@ -282,6 +281,16 @@ pub(crate) fn parse(text: &str) -> Result<Values, String> {
                 })?;
             }
         }
+        settings.remove_uh = match section.get("remove_uh") {
+            None | Some(toml::Value::Boolean(false)) => RemoveUh::No,
+            Some(toml::Value::Boolean(true)) => RemoveUh::All,
+            Some(toml::Value::String(text)) if text == "short" => RemoveUh::Short,
+            Some(_) => {
+                return Err(
+                    "key \"settings.remove_uh\": expected true, false or \"short\"".to_owned(),
+                );
+            }
+        };
         if let Some(value) = section.get("own_words") {
             own_words = Some(parse_own_words(value)?);
         }
@@ -306,6 +315,9 @@ pub(crate) fn parse(text: &str) -> Result<Values, String> {
             "settings.software_words"
         };
         return Err(format!("key {key:?}: needs language = \"en\""));
+    }
+    if settings.remove_uh == RemoveUh::Short && language.as_deref() != Some("en") {
+        return Err("key \"settings.remove_uh\": \"short\" needs language = \"en\"".to_owned());
     }
     let words = words.map(|folder| WordsConfig {
         folder,

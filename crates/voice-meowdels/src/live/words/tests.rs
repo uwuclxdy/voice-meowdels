@@ -1,6 +1,7 @@
 use super::*;
 use crate::repair::tests::{heard, sounds};
-use crate::{OwnWord, Settings, Software, WordList};
+use crate::rules::is_filler;
+use crate::{OwnWord, RemoveUh, Settings, Software, WordList};
 
 fn timed(text: &str) -> Vec<Word> {
     text.split(' ')
@@ -9,6 +10,7 @@ fn timed(text: &str) -> Vec<Word> {
             text: text.into(),
             start_ms: 1000 * i,
             end_ms: 1000 * i + 500,
+            hesitation_ms: is_filler(text).then_some(300),
         })
         .collect()
 }
@@ -65,28 +67,35 @@ impl LiveWords {
 /// a word that was fixed too early would differ, be missing or stand twice.
 pub(crate) fn assert_fixed_stands(heard: &[Word], list: Option<&WordList>) {
     for rules in 1..9 {
-        let settings = Settings {
-            remove_uh: rules & 1 != 0 || rules == 8,
-            remove_stutters: rules & 2 != 0 || rules == 8,
-            spoken_quotes: rules & 4 != 0 || rules == 8,
-            punctuation: rules != 8,
-            repair: list.cloned(),
-            ..english()
+        let modes: &[RemoveUh] = if rules & 1 != 0 || rules == 8 {
+            &[RemoveUh::No, RemoveUh::Short, RemoveUh::All]
+        } else {
+            &[RemoveUh::No]
         };
-        let mut looks = live(&settings);
-        for settled in 0..=heard.len() {
-            let two = heard[..heard.len().min(settled + 2)].to_vec();
-            let mut changed = two.clone();
-            if let Some(last) = changed[settled..].last_mut() {
-                last.text.push('x');
-            }
-            for words in [heard[..settled].to_vec(), changed, two] {
-                let spoken = Spoken {
-                    words,
-                    allowed: Vec::new(),
-                };
-                looks.show(&spoken, settled);
-                looks.assert_whole(&settings);
+        for &remove_uh in modes {
+            let settings = Settings {
+                remove_uh,
+                remove_stutters: rules & 2 != 0 || rules == 8,
+                spoken_quotes: rules & 4 != 0 || rules == 8,
+                punctuation: rules != 8,
+                repair: list.cloned(),
+                ..english()
+            };
+            let mut looks = live(&settings);
+            for settled in 0..=heard.len() {
+                let two = heard[..heard.len().min(settled + 2)].to_vec();
+                let mut changed = two.clone();
+                if let Some(last) = changed[settled..].last_mut() {
+                    last.text.push('x');
+                }
+                for words in [heard[..settled].to_vec(), changed, two] {
+                    let spoken = Spoken {
+                        words,
+                        allowed: Vec::new(),
+                    };
+                    looks.show(&spoken, settled);
+                    looks.assert_whole(&settings);
+                }
             }
         }
     }
@@ -126,7 +135,11 @@ fn text_is_fixed_as_soon_as_no_rule_can_change_it() {
         ..plain()
     };
     let hesitations = Settings {
-        remove_uh: true,
+        remove_uh: RemoveUh::All,
+        ..english()
+    };
+    let short = Settings {
+        remove_uh: RemoveUh::Short,
         ..english()
     };
     let list = Settings {
@@ -135,7 +148,7 @@ fn text_is_fixed_as_soon_as_no_rule_can_change_it() {
     };
     let german = Settings {
         language: Some("de".into()),
-        remove_uh: true,
+        remove_uh: RemoveUh::All,
         remove_stutters: true,
         ..Settings::default()
     };
@@ -152,6 +165,7 @@ fn text_is_fixed_as_soon_as_no_rule_can_change_it() {
         (english(), "She said quote hello there", "She said"),
         (english(), "say hello end quote", "say hello end"),
         (hesitations, "start one hello, uh um.", "start"),
+        (short.clone(), "start one hello, uh um.", "start"),
         (
             english(),
             &long_quote,
@@ -176,6 +190,67 @@ fn text_is_fixed_as_soon_as_no_rule_can_change_it() {
         words.show(&settled, settled.words.len());
         assert_eq!(words.fixed, fixed, "{settings:?}");
     }
+    // A long hesitation stayed: the last two kept settled words hold it back.
+    let long = timed("start one hello, uh um.")
+        .into_iter()
+        .map(|word| Word {
+            hesitation_ms: is_filler(&word.text).then_some(700),
+            ..word
+        })
+        .collect();
+    let mut words = live(&short);
+    let settled = Spoken {
+        words: long,
+        allowed: Vec::new(),
+    };
+    words.show(&settled, settled.words.len());
+    assert_eq!(words.fixed, "start one hello,");
+}
+
+#[test]
+fn a_measured_hesitation_is_judged_again_while_open_and_fixed_once_long() {
+    let settings = Settings {
+        remove_uh: RemoveUh::Short,
+        ..english()
+    };
+    let measured = |text: &str, uh_ms: u64| Spoken {
+        words: timed(text)
+            .into_iter()
+            .map(|word| Word {
+                hesitation_ms: is_filler(&word.text).then_some(uh_ms),
+                ..word
+            })
+            .collect(),
+        allowed: Vec::new(),
+    };
+    let all = "hello uh there friend okay now then";
+    let mut words = live(&settings);
+    for _ in 0..2 {
+        look(&mut words, measured(all, 300), 8000);
+    }
+    assert_eq!(words.fixed, "hello there");
+    assert_eq!(words.rest, "friend okay now then");
+    assert!(!words.whole().contains("uh"));
+
+    let mut words = live(&settings);
+    let mut last = String::new();
+    for _ in 0..2 {
+        look(&mut words, measured(all, 700), 8000);
+        assert!(words.fixed.starts_with(&last));
+        last.clone_from(&words.fixed);
+    }
+    assert_eq!(words.fixed, "hello uh there");
+    assert_eq!(words.whole(), all);
+
+    // Still open, the same hesitation goes from short to long, and appears.
+    let mut words = live(&settings);
+    let mut open = measured("hello uh there", 300);
+    words.show(&open, 1);
+    assert_eq!(words.whole(), "hello there");
+    open.words[1].hesitation_ms = Some(700);
+    words.show(&open, 1);
+    assert_eq!(words.whole(), "hello uh there");
+    assert_eq!(words.fixed, "");
 }
 
 #[test]
@@ -301,6 +376,7 @@ fn placed(words: &[(&str, u64, u64)]) -> Spoken {
                 text: text.into(),
                 start_ms,
                 end_ms,
+                hesitation_ms: None,
             })
             .collect(),
         allowed: Vec::new(),

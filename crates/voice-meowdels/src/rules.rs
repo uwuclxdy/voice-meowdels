@@ -3,21 +3,20 @@
 use std::ops::Range;
 
 use crate::words::{Spoken, Written};
-use crate::{Settings, WordList, punctuation, repair};
+use crate::{RemoveUh, Settings, WordList, punctuation, repair};
 
 mod fillers;
 mod fixed;
 mod quotes;
 mod stutters;
 
-pub(crate) use fillers::is_closing_mark;
+pub(crate) use fillers::{is_closing_mark, is_filler};
 
 /// The rules that the settings switch on for a model. Only the last one is for other languages
 /// than English.
 #[derive(Clone)]
-#[expect(clippy::struct_excessive_bools, reason = "each rule is independent")]
 pub(crate) struct Rules {
-    fillers: bool,
+    fillers: Option<RemoveUh>,
     stutters: bool,
     list: Option<WordList>,
     quotes: bool,
@@ -28,8 +27,11 @@ impl Rules {
     /// A model with a `clean_style` leaves the hesitations out itself.
     pub(crate) fn new(settings: &Settings, clean_style: bool) -> Self {
         let english = settings.is_english();
+        let remove = settings.remove_uh;
+        let fillers =
+            english && (remove == RemoveUh::Short || remove == RemoveUh::All && !clean_style);
         Self {
-            fillers: english && settings.remove_uh && !clean_style,
+            fillers: fillers.then_some(remove),
             stutters: english && settings.remove_stutters,
             list: settings.repair.clone().filter(|_| english),
             quotes: english && settings.spoken_quotes,
@@ -51,15 +53,15 @@ impl Rules {
         let heard = &spoken.words[..settled];
         let mut words = Written::all(&spoken.words);
         let mut fixed = settled;
-        if self.fillers {
-            fillers::remove_fillers(&mut words);
+        if let Some(remove) = self.fillers {
+            fillers::remove_fillers(&mut words, remove);
         }
         if self.stutters {
             apply_stutters(&mut words);
             fixed = fixed::by_stutters(heard);
         }
         if let Some(list) = &self.list {
-            let known = if self.fillers {
+            let known = if self.fillers.is_some() {
                 fixed.min(fixed::by_marks(&words, settled))
             } else {
                 fixed
@@ -82,7 +84,7 @@ impl Rules {
         // An open quote holds back all that a mark can change.
         fixed = fixed.min(match quote {
             Some(quote) => quote,
-            None if self.quotes || self.fillers => fixed::by_marks(&words, settled),
+            None if self.quotes || self.fillers.is_some() => fixed::by_marks(&words, settled),
             None => fixed,
         });
         (words, fixed)
@@ -151,6 +153,7 @@ fn rewrite(words: &mut Vec<Written>, rule: impl FnOnce(&str) -> (String, Vec<Opt
             end_ms: end_ms.unwrap_or_default(),
             origins: voiced.iter().flat_map(|w| w.origins.clone()).collect(),
             last,
+            hesitation_ms: None,
         });
     }
     let mut previous = 0;
