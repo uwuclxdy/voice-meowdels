@@ -511,8 +511,13 @@ final class _Renderer {
     final Voice nextVoice;
     try {
       nextVoice = Voice.load(words);
-    } on Object {
+    } on Object catch (e) {
       nextTts.free();
+      final message = e is FormatException ? e.message : null;
+      if (message is String &&
+          RegExp(r'^names\.tsv line \d+: ').hasMatch(message)) {
+        throw SpeakException(SpeakKind.words, message);
+      }
       throw const SpeakException(
         SpeakKind.words,
         'a word file is missing or is broken',

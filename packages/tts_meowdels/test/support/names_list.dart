@@ -9,7 +9,7 @@ Map<String, String> names(String list) => {
 Iterable<String> _entries(String list) =>
     list.split('\n').where((line) => line.isNotEmpty && !line.startsWith('#'));
 
-final _word = RegExp(r'^[A-Za-z0-9]+$');
+final _word = RegExp(r"^[A-Za-z0-9](?:[A-Za-z0-9._'-]*[A-Za-z0-9])?$");
 
 /// What is wrong in [list], a `names.tsv`, one line per entry.
 List<String> nameProblems(String list) {

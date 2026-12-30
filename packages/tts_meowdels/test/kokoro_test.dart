@@ -836,7 +836,7 @@ void main() {
 
       // Each broken folder makes the worker load the model again before the
       // word files are refused (about 1 s each).
-      Future<void> speakFailsWithWords(String words) async {
+      Future<void> speakFailsWithWords(String words, {String? message}) async {
         final error = await failure(
           speaker.speak(
             'zebra and the build passed.',
@@ -846,6 +846,7 @@ void main() {
           ),
         );
         expect(error.kind, SpeakKind.words);
+        expect(error.message, message ?? 'a word file is missing or is broken');
       }
 
       final lineCut = lexicon.indexOf(10, 200000) + 1;
@@ -875,6 +876,16 @@ void main() {
       final shapesCut = copy('shapes');
       File('$shapesCut/shapes.txt').writeAsStringSync('b bh');
       await speakFailsWithWords(shapesCut);
+
+      final lineNames = copy('line-names');
+      File('$lineNames/names.tsv').writeAsStringSync(
+        '${File('$data/names.tsv').readAsStringSync()}'
+        'private.name\t*\nprivate.name-\t*\n',
+      );
+      await speakFailsWithWords(
+        lineNames,
+        message: 'names.tsv line 617: expected a word, a tab and a reading',
+      );
 
       final added = copy('added');
       File('$added/names.tsv').writeAsStringSync(

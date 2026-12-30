@@ -646,6 +646,218 @@ for c in map(chr, [*range(0xC0, 0x250), *range(0x1E00, 0x1F00)]):
   });
 
   group('the names list', () {
+    group('signed names', () {
+      const signedNames = {
+        'build_runner': 'B IH1 L D R AH1 N ER0',
+        'claude-code': 'K L AO1 D K OW2 D',
+        'next.js': 'N EH1 K S T JH EY2 S',
+        "o'brien": 'OW0 B R AY1 AH0 N',
+      };
+      late Voice signed;
+      setUpAll(() {
+        final added = [
+          for (final MapEntry(key: word, value: reading) in signedNames.entries)
+            '$word\t$reading',
+        ].join('\n');
+        signed = Voice.from(
+          lexicon: File('$voiceFiles/lexicon.bin').readAsBytesSync(),
+          model: File('$voiceFiles/g2p.bin').readAsBytesSync(),
+          names: '${File('$voiceFiles/names.tsv').readAsStringSync()}$added\n',
+          shapes: File('$voiceFiles/shapes.txt').readAsStringSync(),
+        );
+      });
+
+      /// [text]'s words, and the phones and source of its word [name].
+      (List<String>, List<String>, Source) named(
+        Voice voice,
+        String text,
+        String name,
+      ) {
+        final reading = voice.read(text);
+        final found = reading.words.where((w) => w.word == name).toList();
+        expect(found, hasLength(1), reason: '$text: $name');
+        return (
+          [for (final w in reading.words) w.word],
+          found.single.phones,
+          found.single.source,
+        );
+      }
+
+      test(
+        'a name with a sign is said by its reading in every place it stands',
+        () {
+          // [text], its words, the name token in it, and the name's spelling in
+          // the file.
+          const cases = [
+            ('build_runner', 'build_runner', 'build_runner', 'build_runner'),
+            // At the start of a sentence, with a capital the file lacks.
+            (
+              'Build_runner passed.',
+              'Build_runner passed',
+              'Build_runner',
+              'build_runner',
+            ),
+            ('Next.js is fast.', 'Next.js is fast', 'Next.js', 'next.js'),
+            // At the end of a sentence, before a comma and a period.
+            ('Use next.js.', 'Use next.js', 'next.js', 'next.js'),
+            (
+              'claude-code, build_runner.',
+              'claude-code build_runner',
+              'claude-code',
+              'claude-code',
+            ),
+            (
+              'claude-code, build_runner.',
+              'claude-code build_runner',
+              'build_runner',
+              'build_runner',
+            ),
+            // In quotation marks and brackets.
+            ('"next.js"', 'next.js', 'next.js', 'next.js'),
+            ("'claude-code'", 'claude-code', 'claude-code', 'claude-code'),
+            ('(build_runner)', 'build_runner', 'build_runner', 'build_runner'),
+            ("[O'Brien]", "O'Brien", "O'Brien", "o'brien"),
+            ('{next.js}', 'next.js', 'next.js', 'next.js'),
+          ];
+          for (final (text, spoken, name, key) in cases) {
+            final (words, phones, source) = named(signed, text, name);
+            expect(words, spoken.split(' '), reason: text);
+            expect(phones, signedNames[key]!.split(' '), reason: text);
+            expect(source, Source.names, reason: text);
+          }
+        },
+      );
+
+      test(
+        "a name with a sign takes 's after it and is read from the name",
+        () {
+          // [text], its words, the name token, the name's spelling in the file,
+          // and the plural ending the reading gives it.
+          const cases = [
+            ("next.js's", "next.js's", "next.js's", 'next.js', 'AH0 Z'),
+            ("Next.js's", "Next.js's", "Next.js's", 'next.js', 'AH0 Z'),
+            (
+              "Use next.js's.",
+              "Use next.js's",
+              "next.js's",
+              'next.js',
+              'AH0 Z',
+            ),
+            (
+              "build_runner's",
+              "build_runner's",
+              "build_runner's",
+              'build_runner',
+              'Z',
+            ),
+            (
+              "claude-code's",
+              "claude-code's",
+              "claude-code's",
+              'claude-code',
+              'Z',
+            ),
+            ("O'Brien's", "O'Brien's", "O'Brien's", "o'brien", 'Z'),
+            (
+              "Claude-code's",
+              "Claude-code's",
+              "Claude-code's",
+              'claude-code',
+              'Z',
+            ),
+            (
+              "BUILD_RUNNER'S",
+              "BUILD_RUNNER'S",
+              "BUILD_RUNNER'S",
+              'build_runner',
+              'Z',
+            ),
+            ("NEXT.JS'S", "NEXT.JS'S", "NEXT.JS'S", 'next.js', 'AH0 Z'),
+            ("O'BRIEN'S", "O'BRIEN'S", "O'BRIEN'S", "o'brien", 'Z'),
+          ];
+          for (final (text, spoken, name, key, ending) in cases) {
+            final (words, phones, source) = named(signed, text, name);
+            expect(words, spoken.split(' '), reason: text);
+            expect(
+              phones,
+              '${signedNames[key]} $ending'.split(' '),
+              reason: text,
+            );
+            expect(source, Source.affix, reason: text);
+          }
+        },
+      );
+
+      test('a signed name leaves what merely holds it as it was', () {
+        String saidBy(Voice voice, String text) =>
+            [for (final w in voice.read(text).words) w.word].join(' ');
+        const written = {
+          'next.json': 'next dot json',
+          'src/next.js/x': 'src slash next dot js slash x',
+          'www.next.js.org': 'www dot next dot js dot org',
+          'claude-codex': 'claude codex',
+          'build_runner_test': 'build runner test',
+        };
+        expect({
+          for (final text in written.keys) text: saidBy(signed, text),
+        }, written);
+        for (final text in written.keys) {
+          expect(
+            signed.read(text).passes,
+            voice.read(text).passes,
+            reason: text,
+          );
+          expect(
+            [
+              for (final w in signed.read(text).words)
+                '${w.word} ${w.phones.join(' ')} ${w.source.name}',
+            ],
+            [
+              for (final w in voice.read(text).words)
+                '${w.word} ${w.phones.join(' ')} ${w.source.name}',
+            ],
+            reason: text,
+          );
+        }
+      });
+    });
+
+    test('a bad names.tsv line names its line and never its text', () {
+      final data = Directory(voiceFiles).absolute.path;
+      final folder = Directory.systemTemp.createTempSync('tts-meowdels-names-');
+      addTearDown(() => folder.deleteSync(recursive: true));
+      for (final file in ['lexicon.bin', 'g2p.bin', 'shapes.txt']) {
+        File('$data/$file').copySync('${folder.path}/$file');
+      }
+      final names = File('${folder.path}/names.tsv');
+      // The bad line is the third: a comment and a blank line come first.
+      const before = '# a list\n\n';
+      const cases = {
+        'private.name-\t*': 'expected a word, a tab and a reading',
+        'private_name\t= ': 'expected words after "= "',
+        'private-code\tZ ZZ': 'unknown sound in the reading',
+        'private.js\t= private.js': 'the reading leads back to the word itself',
+        "o'brien\t= O'Brien": 'the reading leads back to the word itself',
+        "next.js\t= next.js's": 'the reading leads back to the word itself',
+        "foo\t= claude-code's\nclaude-code\t= foo":
+            'the reading leads back to the word itself',
+        '.private\t*': 'expected a word, a tab and a reading',
+        "'private\t*": 'expected a word, a tab and a reading',
+      };
+      for (final MapEntry(key: bad, value: reason) in cases.entries) {
+        names.writeAsStringSync('$before$bad\n$namesEnd\n');
+        try {
+          Voice.load(folder.path);
+          fail('loaded: $bad');
+        } on FormatException catch (e) {
+          expect(e.message, contains('line 3'), reason: bad);
+          expect(e.message, endsWith(reason), reason: bad);
+          expect(e.message, isNot(contains('private')), reason: bad);
+          expect(e.source, isNull, reason: bad);
+        }
+      }
+    });
+
     test('holds no typo: every entry reads as known phones', () {
       expect(
         nameProblems(File('$voiceFiles/names.tsv').readAsStringSync()),
@@ -674,6 +886,9 @@ for c in map(chr, [*range(0xC0, 0x250), *range(0x1E00, 0x1F00)]):
         'foo\t=': 'no reading',
         'foo\t*\nfoo\t*': 'twice',
         'fo o\t*': 'not one word',
+        '.foo\t*': 'not one word',
+        'foo.\t*': 'not one word',
+        "'foo\t*": 'not one word',
       };
       for (final MapEntry(key: lines, value: problem) in typos.entries) {
         expect(
@@ -682,7 +897,10 @@ for c in map(chr, [*range(0xC0, 0x250), *range(0x1E00, 0x1F00)]):
           reason: lines,
         );
       }
-      expect(nameProblems('foo\t= a i\nk8s\t*\nbar\tˈ S\n'), isEmpty);
+      expect(
+        nameProblems("foo\t= a i\nk8s\t*\nbar\tˈ S\nnext.js\t*\no'brien\t*\n"),
+        isEmpty,
+      );
     });
   });
 
@@ -813,7 +1031,10 @@ for c in map(chr, [*range(0xC0, 0x250), *range(0x1E00, 0x1F00)]):
       names.writeAsStringSync('$bad\n$namesEnd\n');
       expect(() => Voice.load(folder.path), throwsFormatException, reason: bad);
     }
-    names.writeAsStringSync('foo\t= a i\n$namesEnd\nk8s\t*\nbar\tˈ S\n');
+    names.writeAsStringSync(
+      'foo\t= a i\n$namesEnd\nk8s\t*\nbar\tˈ S\n'
+      "next.js\t*\nclaude-code\t*\nbuild_runner\t*\no'brien\t*\n",
+    );
     expect(() => Voice.load(folder.path), returnsNormally);
 
     final shipped = File('$data/names.tsv').readAsBytesSync();

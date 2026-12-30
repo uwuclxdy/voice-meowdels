@@ -26,39 +26,55 @@ final class Pronouncer {
     final [opens, closes, ...] = shapes.split('\n');
     _opens.addAll(opens.split(' '));
     _closes.addAll(closes.split(' '));
-    for (final line in names.split('\n')) {
+    final lineOf = <String, int>{};
+    for (final (i, line) in names.split('\n').indexed) {
       if (line.isEmpty || line.startsWith('#')) continue;
+      final number = i + 1;
       final cells = line.split('\t');
       if (cells.length != 2 || !_nameWord.hasMatch(cells[0])) {
-        throw const FormatException('a names.tsv line is not word and reading');
+        throw FormatException(
+          'names.tsv line $number: expected a word, a tab and a reading',
+        );
       }
       final word = cells[0];
       final reading = cells[1].trim();
       if (reading == '*') {
         _names[word] = reading;
+        lineOf[word] = number;
         continue;
       }
       if (reading.startsWith('=')) {
         final words = reading.substring(1).trim().split(' ');
         if (!reading.startsWith('= ') || words.any((w) => w.isEmpty)) {
-          throw const FormatException('a names.tsv reading is not words');
+          throw FormatException(
+            'names.tsv line $number: expected words after "= "',
+          );
         }
       } else {
         if (reading.isEmpty ||
             reading.split(' ').any((p) => p != 'ˈ' && !phones.contains(p))) {
-          throw const FormatException('a names.tsv reading is not phones');
+          throw FormatException(
+            'names.tsv line $number: unknown sound in the reading',
+          );
         }
       }
       _names[word] = reading;
+      lineOf[word] = number;
     }
     for (final MapEntry(key: word, value: reading) in _names.entries) {
       if (reading.startsWith('= ') && _readsAsItself(word)) {
-        throw const FormatException('a names.tsv reading comes back to itself');
+        throw FormatException(
+          'names.tsv line ${lineOf[word]}: '
+          'the reading leads back to the word itself',
+        );
       }
     }
   }
 
-  static final _nameWord = RegExp(r'^[A-Za-z0-9]+$');
+  static final _nameWord = RegExp(
+    r"^[A-Za-z0-9](?:[A-Za-z0-9._'-]*[A-Za-z0-9])?$",
+  );
+  static final _signed = RegExp("[-_.']");
 
   bool _readsAsItself(String word) {
     final met = <String>{};
@@ -67,11 +83,25 @@ final class Pronouncer {
       final reading = _names[next.removeLast()];
       if (reading == null || !reading.startsWith('= ')) continue;
       for (final other in reading.substring(2).split(' ')) {
-        if (other == word) return true;
-        if (met.add(other)) next.add(other);
+        final name = _nameKey(other);
+        if (name == null) continue;
+        if (name == word) return true;
+        if (met.add(name)) next.add(name);
       }
     }
     return false;
+  }
+
+  /// The _names entry [read] says [word] as: as written, in another case, the
+  /// plural of capitals, or the signed name its "'s" belongs to.
+  String? _nameKey(String word) {
+    if (_names.containsKey(word)) return word;
+    final key = word.toLowerCase();
+    final plural = _pluralCapitals.firstMatch(word);
+    if (plural != null && !_isEveryday(key)) return _nameKey(plural[1]!);
+    if (_names.containsKey(key)) return key;
+    final base = _signedBase(word);
+    return base == null ? null : _nameKey(base);
   }
 
   final Lexicon _lexicon;
@@ -95,7 +125,20 @@ final class Pronouncer {
   static const _common = 4;
 
   bool hasName(String word) =>
-      _names.containsKey(word) || _names.containsKey(word.toLowerCase());
+      _names.containsKey(word) ||
+      _names.containsKey(word.toLowerCase()) ||
+      _signedBase(word) != null;
+
+  /// [word]'s base when it is a name with a sign in it and [word] is its
+  /// possessive: "next.js's", "O'Brien's".
+  String? _signedBase(String word) {
+    if (!word.toLowerCase().endsWith("'s")) return null;
+    final base = word.substring(0, word.length - 2);
+    if (!_signed.hasMatch(base)) return null;
+    final named =
+        _names.containsKey(base) || _names.containsKey(base.toLowerCase());
+    return named ? base : null;
+  }
 
   bool knows(String word) =>
       hasName(word) || _lexicon.find(word.toLowerCase()) != null;
@@ -106,7 +149,8 @@ final class Pronouncer {
   static final _twoSyllables = RegExp(r'^(?:[^aeiouy][aeiou]){2}$');
   static final _pluralCapitals = RegExp(r"^([A-Z]{2,})'?s$");
 
-  /// [word] holds letters and apostrophes only.
+  /// [word] as a text writes it: a word, or a name the list holds with its
+  /// signs.
   Reading read(String word) {
     final exact = _names[word];
     if (exact != null) {
@@ -119,6 +163,10 @@ final class Pronouncer {
     }
     final name = _names[key];
     if (name != null) return (phones: _spoken(name, key), source: Source.names);
+    final base = _signedBase(word);
+    if (base != null) {
+      return (phones: _plural(read(base).phones), source: Source.affix);
+    }
     if (word.length == 1) return (phones: letters(key), source: Source.spelled);
     final capitals = word == word.toUpperCase();
     final held = _lexicon.find(key);
