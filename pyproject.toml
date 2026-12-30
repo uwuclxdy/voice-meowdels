@@ -8,6 +8,10 @@ dependencies = [
     "onnxruntime==1.32.0",
     "numpy==2.5.5",
     "sherpa-onnx==2.0.4",
+    "whisper-normalizer>=1.1.1",
+    "rapidfuzz>=4.0.1",
+    "soundfile>=0.14.0",
+    "soxr>=1.2.0",
 ]
 
 [dependency-groups]
