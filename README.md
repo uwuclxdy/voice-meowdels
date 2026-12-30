@@ -1,6 +1,22 @@
 # voice-meowdels
 
-**On device speech-to-text and text-to-speech, offline, on phones too.**
+**On device speech-to-text that keeps up with Soniox. 336 MB, offline, on phones too.**
+
+Wrong words in 2 hours of European Parliament, in percent:
+
+```
+ElevenLabs Scribe v3    ██████████████            1.44   cloud
+voice-meowdels          █████████████████         1.73   your machine
+Soniox v6 Async         ██████████████████████    2.15   cloud
+Whisper large v3        ███████████████████████   2.32   cloud
+```
+
+- An hour of speech in about a minute on an RX 7900 XTX.
+- 14 languages, or 25 European ones with a second model.
+- Knows `clauth`, `kubectl` and your own words.
+- Leaves out the short "uh", keeps the long one.
+- No account, no key. Sound never leaves the device.
+- Speaks too: 11 voices, 93 MB.
 
 Small open models, one list of them for apps to download from, a Rust library that turns a recording into finished text, and a Dart package that speaks.
 
@@ -15,6 +31,25 @@ Small open models, one list of them for apps to download from, a Rust library th
 The first two run in [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp), the others in [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx).
 
 The last three were shrunk here and are as good as their originals: on the same recordings both Parakeets get as many words wrong, within chance, and Kokoro's sound stays within 0.21 dB. handy-computer shrank the first two.
+
+## How good it is
+
+Wrong words on public recordings, in percent:
+
+| | European Parliament, 2 hours | company calls, 2 hours |
+|---|---|---|
+| Cohere Transcribe 2 Nano in this library | 1.73 | 4.55 |
+| Soniox v6 Async | 2.15 | 4.05 |
+| ElevenLabs Scribe v3 | 1.44 | 3.29 |
+| Whisper large v3 | 2.32 | 6.89 |
+
+[Artificial Analysis](https://artificialanalysis.ai/speech-to-text) measured the other three (read on 30 December 2026) and published the recordings. The calls are only six: ours lies between 3.05 and 6.21 there, 19 times out of 20.
+
+Measure any server that answers like a whisper server:
+
+```sh
+uv run tools/compare.py --url http://127.0.0.1:18200/inference
+```
 
 ## Speech to text
 
