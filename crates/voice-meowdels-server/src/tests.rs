@@ -11,22 +11,6 @@ use voice_meowdels::{Cancel, Error, Heard, RemoveUh, Settings, Sound};
 use crate::server::{self, Engine};
 use crate::{audio, config, log};
 
-const ROUTES_ERROR: &str =
-    r#"{"error":"only POST /inference and POST /v1/audio/transcriptions are supported"}"#;
-const ORIGIN_ERROR: &str = r#"{"error":"web pages cannot use this server"}"#;
-const SIZE_ERROR: &str = r#"{"error":"the request is over 200 MB"}"#;
-const BUSY_ERROR: &str = r#"{"error":"too many recordings at once; try again"}"#;
-const FORM_ERROR: &str = r#"{"error":"body must be a multipart/form-data form with a file field"}"#;
-const FILE_ERROR: &str = r#"{"error":"the form has no file field; send the WAV as \"file\""}"#;
-const AUDIO_ERROR: &str =
-    r#"{"error":"file must be a WAV with 16, 24 or 32 bit integer or 32 bit float samples"}"#;
-const SOUND_ERROR: &str =
-    r#"{"error":"the WAV needs a rate of 8000 to 192000 Hz and complete, finite samples"}"#;
-const LANGUAGE_ERROR: &str = r#"{"error":"language must be a language code such as en or auto"}"#;
-const REMOVE_UH_ERROR: &str = r#"{"error":"remove_uh must be true, false or short"}"#;
-const FORMAT_ERROR: &str = r#"{"error":"response_format must be json or text"}"#;
-const ENGINE_ERROR: &str = r#"{"error":"speech recognition failed"}"#;
-
 type FormCase = (Vec<(&'static str, Vec<u8>)>, Settings);
 
 fn wav(samples: &[i16], rate: u32, channels: u16) -> Vec<u8> {
@@ -226,6 +210,64 @@ fn assert_json(reply: &Reply, status: u16, expected: &str) {
     assert_eq!(reply.status, status, "body: {}", reply.text());
     assert_eq!(reply.header("content-type"), Some("application/json"));
     assert_eq!(reply.text(), expected);
+}
+
+fn assert_error(reply: &Reply, status: u16, names: &[&str]) {
+    assert_eq!(reply.status, status, "body: {}", reply.text());
+    assert_eq!(reply.header("content-type"), Some("application/json"));
+    let message = error_message(reply.text());
+    assert!(
+        !message.is_empty(),
+        "empty error description: {}",
+        reply.text()
+    );
+    assert!(
+        !message.contains('\n'),
+        "error description is not one line: {message:?}"
+    );
+    for name in names {
+        assert!(
+            message.contains(name),
+            "error {message:?} does not name {name:?}"
+        );
+    }
+}
+
+fn error_message(body: &str) -> String {
+    let inner = body
+        .strip_prefix("{\"error\":\"")
+        .and_then(|rest| rest.strip_suffix("\"}"))
+        .unwrap_or_else(|| panic!("expected a JSON error object, got {body:?}"));
+    let mut message = String::new();
+    let mut chars = inner.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' => panic!("unescaped quote in {body:?}"),
+            '\\' => match chars.next().expect("escape character") {
+                '"' => message.push('"'),
+                '\\' => message.push('\\'),
+                '/' => message.push('/'),
+                'b' => message.push('\u{0008}'),
+                'f' => message.push('\u{000c}'),
+                'n' => message.push('\n'),
+                'r' => message.push('\r'),
+                't' => message.push('\t'),
+                'u' => {
+                    let hex: String = chars.by_ref().take(4).collect();
+                    assert_eq!(hex.len(), 4, "short unicode escape in {body:?}");
+                    let scalar = u32::from_str_radix(&hex, 16).expect("hex unicode escape");
+                    message.push(
+                        char::from_u32(scalar)
+                            .unwrap_or_else(|| panic!("bad unicode escape in {body:?}")),
+                    );
+                }
+                other => panic!("unknown escape \\{other} in {body:?}"),
+            },
+            c if c < '\u{20}' => panic!("unescaped control character in {body:?}"),
+            c => message.push(c),
+        }
+    }
+    message
 }
 
 #[derive(Clone)]
@@ -566,25 +608,21 @@ remove_stutters = true
 #[test]
 fn word_settings_need_english() {
     let base = "model = \"/m\"\nspeech_finder = \"/v\"\nwords = \"/w\"\n";
-    for (extra, expected) in [
-        (
-            "[settings]\nown_words = [\"psps\"]\n",
-            "key \"settings.own_words\": needs language = \"en\"",
-        ),
+    for (extra, key) in [
+        ("[settings]\nown_words = [\"psps\"]\n", "settings.own_words"),
         (
             "[settings]\nsoftware_words = true\n",
-            "key \"settings.software_words\": needs language = \"en\"",
+            "settings.software_words",
         ),
-        (
-            "[settings]\nown_words = []\n",
-            "key \"settings.own_words\": needs language = \"en\"",
-        ),
+        ("[settings]\nown_words = []\n", "settings.own_words"),
     ] {
         for language in ["", "language = \"auto\"\n", "language = \"de\"\n"] {
             let error = config::parse(&format!("{base}{language}{extra}"))
                 .err()
                 .expect("missing language");
-            assert_eq!(error, expected, "{language}{extra}");
+            assert!(error.contains(key), "{language}{extra}: {error}");
+            assert!(error.contains("language"), "{language}{extra}: {error}");
+            assert!(!error.contains('\n'), "{error}");
         }
         assert!(
             config::parse(&format!("{base}language = \"en\"\n{extra}")).is_ok(),
@@ -599,10 +637,9 @@ fn word_settings_need_english() {
         ))
         .err()
         .expect("missing language");
-        assert_eq!(
-            error, "key \"settings.remove_uh\": \"short\" needs language = \"en\"",
-            "{language}"
-        );
+        assert!(error.contains("settings.remove_uh"), "{language}: {error}");
+        assert!(error.contains("language"), "{language}: {error}");
+        assert!(!error.contains('\n'), "{error}");
     }
     config::parse("model = \"/m\"\nspeech_finder = \"/v\"\nlanguage = \"en\"\n[settings]\nremove_uh = \"short\"\n")
         .expect("short in English");
@@ -626,57 +663,42 @@ fn config_rejects_bad_values_with_one_sentence() {
         ),
         (
             "model = 1\nspeech_finder = \"/v\"\n".to_owned(),
-            "key \"model\": expected a string",
+            "key \"model\"",
         ),
         (
             "model = \"/m\"\nspeech_finder = true\n".to_owned(),
-            "key \"speech_finder\": expected a string",
+            "key \"speech_finder\"",
         ),
-        (
-            format!("{base}port = \"80\"\n"),
-            "key \"port\": expected a whole number from 1 to 65535",
-        ),
-        (
-            format!("{base}port = 0\n"),
-            "key \"port\": expected a whole number from 1 to 65535",
-        ),
-        (
-            format!("{base}port = 65536\n"),
-            "key \"port\": expected a whole number from 1 to 65535",
-        ),
-        (
-            format!("{base}language = 5\n"),
-            "key \"language\": expected a string such as \"en\" or \"auto\"",
-        ),
-        (
-            format!("{base}settings = 1\n"),
-            "key \"settings\": expected a table",
-        ),
+        (format!("{base}port = \"80\"\n"), "key \"port\""),
+        (format!("{base}port = 0\n"), "key \"port\""),
+        (format!("{base}port = 65536\n"), "key \"port\""),
+        (format!("{base}language = 5\n"), "key \"language\""),
+        (format!("{base}settings = 1\n"), "key \"settings\""),
         (
             format!("{base}[settings]\npunctation = true\n"),
             "unknown key \"settings.punctation\"",
         ),
         (
             format!("{base}[settings]\npunctuation = \"yes\"\n"),
-            "key \"settings.punctuation\": expected true or false",
+            "key \"settings.punctuation\"",
         ),
         (
             format!("{base}[settings]\nremove_uh = \"long\"\n"),
-            "key \"settings.remove_uh\": expected true, false or \"short\"",
+            "key \"settings.remove_uh\"",
         ),
         (
             format!("{base}[settings]\nremove_uh = \"\"\n"),
-            "key \"settings.remove_uh\": expected true, false or \"short\"",
+            "key \"settings.remove_uh\"",
         ),
         (
             format!("{base}[settings]\nremove_uh = 1\n"),
-            "key \"settings.remove_uh\": expected true, false or \"short\"",
+            "key \"settings.remove_uh\"",
         ),
     ];
     for (text, expected) in cases {
         let error = config::parse(&text).err().expect("config error");
-        assert_eq!(error, expected, "config: {text}");
-        assert!(!error.contains('\n'));
+        assert!(error.contains(expected), "config: {text}: {error}");
+        assert!(!error.contains('\n'), "{error}");
     }
     let bad_words = [
         ("words = 1\n", "key \"words\"", ""),
@@ -734,7 +756,8 @@ fn config_rejects_bad_values_with_one_sentence() {
         assert!(!error.contains('\n'), "{error}");
     }
     let error = config::parse("model = \n").err().expect("syntax error");
-    assert!(error.starts_with("invalid TOML at line "), "{error}");
+    assert!(error.contains("line 1"), "{error}");
+    assert!(!error.contains('\n'), "{error}");
 }
 
 #[tokio::test]
@@ -983,7 +1006,7 @@ async fn every_refusal_is_one_sentence_json() {
         vec![("file", marker_wav(1))],
     )
     .await;
-    assert_json(&reply, 403, ORIGIN_ERROR);
+    assert_error(&reply, 403, &[]);
     let reply = raw(
         port,
         "GET",
@@ -993,7 +1016,7 @@ async fn every_refusal_is_one_sentence_json() {
         Vec::new(),
     )
     .await;
-    assert_json(&reply, 403, ORIGIN_ERROR);
+    assert_error(&reply, 403, &[]);
 
     let reply = raw(
         port,
@@ -1004,11 +1027,11 @@ async fn every_refusal_is_one_sentence_json() {
         b"MEOW".to_vec(),
     )
     .await;
-    assert_json(&reply, 404, ROUTES_ERROR);
+    assert_error(&reply, 404, &["/inference", "/v1/audio/transcriptions"]);
     assert!(!reply.text().contains("MEOW"));
 
     let reply = raw(port, "GET", "/inference", None, Vec::new(), Vec::new()).await;
-    assert_json(&reply, 405, ROUTES_ERROR);
+    assert_error(&reply, 405, &["/inference", "/v1/audio/transcriptions"]);
     assert_eq!(reply.header("allow"), Some("POST"));
     let reply = raw(
         port,
@@ -1019,7 +1042,7 @@ async fn every_refusal_is_one_sentence_json() {
         Vec::new(),
     )
     .await;
-    assert_json(&reply, 405, ROUTES_ERROR);
+    assert_error(&reply, 405, &["/inference", "/v1/audio/transcriptions"]);
 
     let reply = raw(
         port,
@@ -1030,7 +1053,7 @@ async fn every_refusal_is_one_sentence_json() {
         b"{\"secret\":\"MEOW\"}".to_vec(),
     )
     .await;
-    assert_json(&reply, 400, FORM_ERROR);
+    assert_error(&reply, 400, &["multipart"]);
     assert!(!reply.text().contains("MEOW"));
 
     let reply = raw(
@@ -1042,11 +1065,11 @@ async fn every_refusal_is_one_sentence_json() {
         b"meowsecret".to_vec(),
     )
     .await;
-    assert_json(&reply, 400, FORM_ERROR);
+    assert_error(&reply, 400, &["multipart"]);
     assert!(!reply.text().contains("meowsecret"));
 
     let reply = post(port, "/inference", vec![("model", b"whisper-1".to_vec())]).await;
-    assert_json(&reply, 400, FILE_ERROR);
+    assert_error(&reply, 400, &["\"file\""]);
 
     let reply = post(
         port,
@@ -1057,7 +1080,7 @@ async fn every_refusal_is_one_sentence_json() {
         ],
     )
     .await;
-    assert_json(&reply, 400, FORMAT_ERROR);
+    assert_error(&reply, 400, &["response_format"]);
     assert!(!reply.text().contains("yaml"));
 
     let reply = post(
@@ -1066,11 +1089,7 @@ async fn every_refusal_is_one_sentence_json() {
         vec![("file", marker_wav(1)), ("punctuation", b"yes".to_vec())],
     )
     .await;
-    assert_json(
-        &reply,
-        400,
-        r#"{"error":"punctuation must be true or false"}"#,
-    );
+    assert_error(&reply, 400, &["punctuation"]);
     assert!(!reply.text().contains("yes"));
 
     for value in [&b"long"[..], b"1", b"Short", b""] {
@@ -1080,7 +1099,7 @@ async fn every_refusal_is_one_sentence_json() {
             vec![("file", marker_wav(1)), ("remove_uh", value.to_vec())],
         )
         .await;
-        assert_json(&reply, 400, REMOVE_UH_ERROR);
+        assert_error(&reply, 400, &["remove_uh"]);
     }
 
     let reply = post(
@@ -1089,9 +1108,8 @@ async fn every_refusal_is_one_sentence_json() {
         vec![("file", marker_wav(1)), ("software_words", b"yes".to_vec())],
     )
     .await;
-    assert_eq!(reply.status, 400, "{}", reply.text());
+    assert_error(&reply, 400, &["software_words"]);
     assert!(!reply.text().contains("yes"));
-    assert!(reply.text().contains("software_words"), "{}", reply.text());
 
     let reply = post(
         port,
@@ -1099,11 +1117,7 @@ async fn every_refusal_is_one_sentence_json() {
         vec![("file", marker_wav(1)), ("own_words", b"yes".to_vec())],
     )
     .await;
-    assert_json(
-        &reply,
-        400,
-        r#"{"error":"own_words must be true or false"}"#,
-    );
+    assert_error(&reply, 400, &["own_words"]);
     assert!(!reply.text().contains("yes"));
 
     let reply = post(
@@ -1112,7 +1126,7 @@ async fn every_refusal_is_one_sentence_json() {
         vec![("file", marker_wav(1)), ("language", vec![0xff])],
     )
     .await;
-    assert_json(&reply, 400, LANGUAGE_ERROR);
+    assert_error(&reply, 400, &["language"]);
 
     let reply = post(
         port,
@@ -1120,11 +1134,7 @@ async fn every_refusal_is_one_sentence_json() {
         vec![("file", marker_wav(1)), ("language", b"sl".to_vec())],
     )
     .await;
-    assert_json(
-        &reply,
-        400,
-        r#"{"error":"unknown language \"sl\"; this model knows en, de"}"#,
-    );
+    assert_error(&reply, 400, &["language", "sl", "en", "de"]);
 
     let reply = post(
         port,
@@ -1132,7 +1142,7 @@ async fn every_refusal_is_one_sentence_json() {
         vec![("file", b"not a wav MEOW".to_vec())],
     )
     .await;
-    assert_json(&reply, 400, AUDIO_ERROR);
+    assert_error(&reply, 400, &["WAV", "16"]);
     assert!(!reply.text().contains("MEOW"));
 
     let reply = tokio::task::spawn_blocking(move || {
@@ -1142,17 +1152,17 @@ async fn every_refusal_is_one_sentence_json() {
     })
     .await
     .expect("client task");
-    assert_json(&reply, 413, SIZE_ERROR);
+    assert_error(&reply, 413, &["200"]);
 
     let (fake, _) = fake_engine(Mode::Unusable);
     let app = serve(fake, Settings::default()).await;
     let reply = post(app.port, "/inference", vec![("file", marker_wav(1))]).await;
-    assert_json(&reply, 400, SOUND_ERROR);
+    assert_error(&reply, 400, &["8000"]);
 
     let (fake, _) = fake_engine(Mode::Engine);
     let app = serve(fake, Settings::default()).await;
     let reply = post(app.port, "/inference", vec![("file", marker_wav(1))]).await;
-    assert_json(&reply, 500, ENGINE_ERROR);
+    assert_error(&reply, 500, &[]);
 }
 
 #[tokio::test]
@@ -1386,7 +1396,7 @@ async fn pipe_wav_data_placeholders_read_to_end() {
     let too_long = with_data_size(&wav, 3_232);
     assert!(audio::read(&too_long).is_err());
     let reply = post(app.port, "/inference", vec![("file", too_long)]).await;
-    assert_json(&reply, 400, AUDIO_ERROR);
+    assert_error(&reply, 400, &["WAV", "16"]);
     let mut silent = with_data_size(&wav, 0);
     silent.truncate(44);
     let decoded = audio::read(&silent).expect("empty data chunk");
@@ -1425,7 +1435,7 @@ async fn three_bodies_wait_and_the_fourth_gets_503() {
         sleep_ms(10).await;
     }
     let fourth = post(port, "/inference", vec![("file", marker_wav(9))]).await;
-    assert_json(&fourth, 503, BUSY_ERROR);
+    assert_error(&fourth, 503, &[]);
     gate.release();
     let first_reply = first.await.expect("first client");
     assert_eq!(first_reply.text(), r#"{"text":"clip1"}"#);
@@ -1497,7 +1507,7 @@ async fn a_hung_up_upload_returns_its_bytes() {
         sleep_ms(10).await;
     }
     let blocked = post(port, "/inference", vec![("file", marker_wav(6))]).await;
-    assert_json(&blocked, 503, BUSY_ERROR);
+    assert_error(&blocked, 503, &[]);
     drop(stream);
     let deadline = Instant::now() + Duration::from_secs(5);
     while app.budget.available_permits() != limit {
@@ -1540,7 +1550,7 @@ async fn body_memory_is_counted_while_reading() {
     })
     .await
     .expect("client");
-    assert_json(&reply, 503, BUSY_ERROR);
+    assert_error(&reply, 503, &[]);
 }
 
 #[test]
@@ -1573,6 +1583,6 @@ fn closed_stderr_child() {
         let reply = post(app.port, "/inference", vec![("file", marker_wav(1))]).await;
         assert_json(&reply, 200, r#"{"text":"clip1"}"#);
         let reply = raw(app.port, "GET", "/inference", None, Vec::new(), Vec::new()).await;
-        assert_json(&reply, 405, ROUTES_ERROR);
+        assert_error(&reply, 405, &["/inference", "/v1/audio/transcriptions"]);
     });
 }

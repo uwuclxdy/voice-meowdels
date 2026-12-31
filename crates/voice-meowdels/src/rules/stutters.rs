@@ -830,7 +830,7 @@ mod tests {
                 "and less words, and less words on the slides",
                 "and less words on the slides",
             ),
-            // K20's edge: an exact repeat followed by a comma is no list item.
+            // An exact repeat followed by a comma is no list item.
             ("and the, and the header, too", "and the header, too"),
         ] {
             assert_eq!(stutters(input), expected, "{input:?}");
@@ -864,41 +864,41 @@ mod tests {
             "This is the end. This is the end of it.",
             "These are nice, these are really nice.",
             "It was good, it was very good.",
-            // K11: her and his can end a clause.
+            // Her and his can end a clause.
             "I told her, her dog is cute.",
             "I told her her dog is cute.",
             "It's his, his car.",
-            // K12: a colon or a semicolon is no break-off.
+            // A colon or a semicolon is no break-off.
             "This is the file: the file is big.",
             "Read the log; the log is long.",
-            // K13: ER is a word, only a hesitation is a filler.
+            // ER is a word, only a hesitation is a filler.
             "I went to the ER, the wait was long.",
             "the big ER, the big file",
-            // K14: the letter A and the article a are two words.
+            // The letter A and the article a are two words.
             "Choose option A, a safe default.",
             "I need an A, a B, and a C.",
-            // K15: a flag, path, file name or address is one word, never its
+            // A flag, path, file name or address is one word, never its
             // letters.
             "run it with -i, I think",
             "link libfoo.a, a static library",
             "cd ./the, the file",
             "open http://x/a, a page",
-            // K16: the second version never crosses a sentence end.
+            // The second version never crosses a sentence end.
             "Check the file, the one. File it under docs.",
-            // K17: a name with a leading mark is one word.
+            // A name with a leading mark is one word.
             "Link .a, a static library.",
             "Use :a, a vim label.",
             ".NET The, the docs",
-            // K18: a capital A on its own is never taken for the article.
+            // A capital A on its own is never taken for the article.
             "Which one? A, a safe default.",
             "Compare B vs. A, a common pick.",
             "5 A, a high current",
             "Which blood type? A positive, a positive result is rare.",
-            // K19: nested, not restarted.
+            // Nested, not restarted.
             "He is a friend of a friend of mine.",
             "Find the parent of the parent of the node.",
             "It is a pointer to a pointer to a struct.",
-            // K20: a list item added a word and a comma follows it.
+            // A list item added a word and a comma follows it.
             "Update the header, the table header, and the footer.",
             "Check the config, the test config, the docs.",
             "Update the header, the table header um, and the footer.",

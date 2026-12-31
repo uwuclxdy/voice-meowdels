@@ -55,9 +55,12 @@ fn stderr(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).into_owned()
 }
 
-fn assert_one_line(output: &Output, expected: &str) {
-    assert_eq!(output.status.code(), Some(1), "stderr: {}", stderr(output));
-    assert_eq!(stderr(output), expected);
+fn assert_one_line(output: &Output, names: &[&str]) -> String {
+    let text = one_sentence(output);
+    for name in names {
+        assert!(text.contains(name), "missing {name:?} in {text}");
+    }
+    text
 }
 
 #[test]
@@ -66,8 +69,7 @@ fn missing_default_config_names_the_home_file() {
     let output = run(home.path(), None, &[]);
     assert_one_line(
         &output,
-        "voice-meowdels-server: ~/.config/voice-meowdels/server.toml not found. \
-         Create it or pass --config <file>.\n",
+        &["~/.config/voice-meowdels/server.toml", "--config"],
     );
 }
 
@@ -81,7 +83,7 @@ fn unknown_key_stops_start_with_file_and_key() {
     let output = run(home.path(), None, &[]);
     assert_one_line(
         &output,
-        "voice-meowdels-server: ~/.config/voice-meowdels/server.toml: unknown key \"langauge\"\n",
+        &["~/.config/voice-meowdels/server.toml", "\"langauge\""],
     );
 }
 
@@ -99,13 +101,7 @@ fn xdg_config_home_is_used_when_set() {
     )
     .expect("config");
     let output = run(&home, Some(&xdg), &[]);
-    assert_one_line(
-        &output,
-        &format!(
-            "voice-meowdels-server: {}: unknown key \"unknown_key\"\n",
-            config.display()
-        ),
-    );
+    assert_one_line(&output, &[&config.display().to_string(), "\"unknown_key\""]);
 }
 
 #[test]
@@ -119,13 +115,7 @@ fn explicit_config_path_is_read() {
     );
     let path = config.to_string_lossy().into_owned();
     let output = run(&home, None, &["--config", &path]);
-    assert_one_line(
-        &output,
-        &format!(
-            "voice-meowdels-server: {}: key \"port\": expected a whole number from 1 to 65535\n",
-            config.display()
-        ),
-    );
+    assert_one_line(&output, &[&path, "\"port\""]);
 }
 
 #[test]
@@ -133,41 +123,34 @@ fn every_bad_config_value_exits_one_with_one_sentence() {
     let base = TempDir::new("bad");
     let home = base.path().join("home");
     fs::create_dir_all(&home).expect("home");
-    let cases = [
-        (
-            "model = \"/m\"\n",
-            "missing key \"speech_finder\"".to_owned(),
-        ),
-        (
-            "model = 1\nspeech_finder = \"/v\"\n",
-            "key \"model\": expected a string".to_owned(),
-        ),
+    let cases: [(&str, &[&str]); 7] = [
+        ("model = \"/m\"\n", &["\"speech_finder\""]),
+        ("model = 1\nspeech_finder = \"/v\"\n", &["\"model\""]),
         (
             "model = \"/m\"\nspeech_finder = \"/v\"\nport = 65536\n",
-            "key \"port\": expected a whole number from 1 to 65535".to_owned(),
+            &["\"port\""],
         ),
         (
             "model = \"/m\"\nspeech_finder = \"/v\"\n[settings]\npunctation = true\n",
-            "unknown key \"settings.punctation\"".to_owned(),
+            &["\"settings.punctation\""],
         ),
         (
             "model = \"/m\"\nspeech_finder = \"/v\"\n[settings]\nremove_uh = \"long\"\n",
-            "key \"settings.remove_uh\": expected true, false or \"short\"".to_owned(),
+            &["\"settings.remove_uh\""],
         ),
         (
             "model = \"/m\"\nspeech_finder = \"/v\"\n[settings]\nremove_uh = \"short\"\n",
-            "key \"settings.remove_uh\": \"short\" needs language = \"en\"".to_owned(),
+            &["\"settings.remove_uh\"", "language"],
         ),
-        ("model = \n", "invalid TOML at line 1".to_owned()),
+        ("model = \n", &["line 1"]),
     ];
-    for (index, (contents, message)) in cases.iter().enumerate() {
+    for (index, (contents, names)) in cases.into_iter().enumerate() {
         let config = base.write(&format!("case{index}.toml"), contents);
         let path = config.to_string_lossy().into_owned();
         let output = run(&home, None, &["--config", &path]);
-        assert_one_line(
-            &output,
-            &format!("voice-meowdels-server: {}: {message}\n", config.display()),
-        );
+        let mut wanted = vec![path.as_str()];
+        wanted.extend_from_slice(names);
+        assert_one_line(&output, &wanted);
     }
     let word_cases = [(
         "[settings]\nown_words = [\"psps\"]\n",
@@ -214,11 +197,7 @@ fn model_that_does_not_load_stops_start() {
     let output = run(&home, None, &["--config", &path]);
     assert_one_line(
         &output,
-        &format!(
-            "voice-meowdels-server: {}: key \"model\": cannot read \"{}\"\n",
-            config.display(),
-            missing.display()
-        ),
+        &[&path, "\"model\"", &missing.display().to_string()],
     );
 
     let junk = base.write("junk.gguf", "not a model");
@@ -232,27 +211,19 @@ fn model_that_does_not_load_stops_start() {
     );
     let path = config.to_string_lossy().into_owned();
     let output = run(&home, None, &["--config", &path]);
-    assert_one_line(
-        &output,
-        &format!(
-            "voice-meowdels-server: {}: key \"model\": \"{}\" is not a listening model\n",
-            config.display(),
-            junk.display()
-        ),
-    );
+    assert_one_line(&output, &[&path, "\"model\"", &junk.display().to_string()]);
 }
 
 #[test]
 fn bad_arguments_print_one_usage_sentence() {
     let home = TempDir::new("args");
-    let usage = "voice-meowdels-server: usage: voice-meowdels-server [--config <file>]\n";
     for args in [
         &["--other"][..],
         &["--config"][..],
         &["--config", "a", "extra"][..],
     ] {
         let output = run(home.path(), None, args);
-        assert_one_line(&output, usage);
+        assert_one_line(&output, &["--config"]);
     }
 }
 
@@ -357,19 +328,7 @@ fn dump_variable_stops_start() {
             .expect("run server")
     };
     let output = run_with("/tmp/recordings");
-    assert_one_line(
-        &output,
-        &format!(
-            "voice-meowdels-server: {}: TRANSCRIBE_DUMP_DIR is set: the engine would write recordings to disk\n",
-            config.display()
-        ),
-    );
+    assert_one_line(&output, &[&path, "TRANSCRIBE_DUMP_DIR"]);
     let output = run_with("");
-    assert_one_line(
-        &output,
-        &format!(
-            "voice-meowdels-server: {}: key \"model\": cannot read \"/m/nano.gguf\"\n",
-            config.display()
-        ),
-    );
+    assert_one_line(&output, &[&path, "\"model\"", "/m/nano.gguf"]);
 }

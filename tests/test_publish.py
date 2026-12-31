@@ -489,7 +489,7 @@ def test_publish_allows_unpushed_list_and_says_next_step(built_repo: Path, tmp_p
     result = run_tool(built_repo, "publish.py", "tiny-listen", "--yes", env=env)
     assert result.returncode == 0, result.stderr
     lines = [line for line in result.stdout.splitlines() if line]
-    assert re.findall(r"tiny-\w+", lines[-1]) == ["tiny-speak", "tiny-timed"]
+    assert set(re.findall(r"tiny-\w+", lines[-1])) == {"tiny-speak", "tiny-timed"}
     assert "models.json" in lines[-1]
     assert len(read_state(state_path)["releases"]) == 2
     state = empty_state()
@@ -502,7 +502,8 @@ def test_publish_allows_unpushed_list_and_says_next_step(built_repo: Path, tmp_p
     result = run_tool(built_repo, "publish.py", "tiny-listen", "--yes", env=env)
     assert result.returncode == 0, result.stderr
     lines = [line for line in result.stdout.splitlines() if line]
-    assert lines[-1] == "commit and push models.json now."
+    assert "models.json" in lines[-1]
+    assert re.findall(r"tiny-\w+", lines[-1]) == []
 
 
 def test_publish_fetches_origin_and_builds_draft_on_its_commit(

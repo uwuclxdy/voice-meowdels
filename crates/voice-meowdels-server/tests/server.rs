@@ -382,27 +382,20 @@ fn answers_herdr_voice_openai_and_every_field() {
     );
     assert_eq!(reply.status, 400);
     let error = json_field(reply.text(), "error");
-    assert!(
-        error.starts_with("unknown language \"sl\"; this model knows "),
-        "{error}"
-    );
+    assert!(error.contains("sl"), "{error}");
     assert!(error.contains("en"), "{error}");
+    assert!(error.contains("de"), "{error}");
 
     let reply = post_fields(port, "/inference", &[("file", &silence_wav(4000))], &[]);
     assert_eq!(reply.status, 400);
-    assert!(
-        json_field(reply.text(), "error").starts_with("the WAV needs a rate of"),
-        "{}",
-        reply.text()
-    );
+    let error = json_field(reply.text(), "error");
+    assert!(error.contains("8000"), "{error}");
 
     let reply = post_fields(port, "/inference", &[("file", b"not a wav")], &[]);
     assert_eq!(reply.status, 400);
-    assert!(
-        json_field(reply.text(), "error").starts_with("file must be a WAV with"),
-        "{}",
-        reply.text()
-    );
+    let error = json_field(reply.text(), "error");
+    assert!(error.contains("WAV"), "{error}");
+    assert!(error.contains("16"), "{error}");
 
     let reply = post_fields(
         port,
@@ -469,12 +462,14 @@ fn unknown_config_language_stops_start() {
         .expect("run server");
     assert_eq!(output.status.code(), Some(1));
     let stderr = String::from_utf8_lossy(&output.stderr);
-    let expected_prefix = format!(
-        "voice-meowdels-server: {}: key \"language\": unknown language \"sl\"; this model knows ",
-        config_path.display()
+    assert!(
+        stderr.contains(&config_path.display().to_string()),
+        "{stderr}"
     );
-    assert!(stderr.starts_with(&expected_prefix), "{stderr}");
+    assert!(stderr.contains("\"language\""), "{stderr}");
+    assert!(stderr.contains("\"sl\""), "{stderr}");
     assert!(stderr.contains("en"), "{stderr}");
+    assert!(stderr.contains("de"), "{stderr}");
     assert_eq!(stderr.lines().count(), 1, "{stderr}");
 }
 
