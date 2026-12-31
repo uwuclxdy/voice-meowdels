@@ -10,12 +10,12 @@ Kokoro reads phonemes, not letters. `lib/src/voice/` turns a text into them with
 | `data/shapes.txt` | how CMUDict's words open and close | `build_lexicon.py` |
 | `data/g2p.bin` | a letter-to-sound model trained on CMUDict's training words alone | `train.py`, then `export.py` |
 | `data/names.tsv` | written by hand for this package | an editor |
-| `licences/CMUDict.txt`, `licences/SCOWL.txt` | the licence of each source below, as its project publishes it | copied |
+| `packages/tts_meowdels/licences/CMUDict.txt`, `packages/tts_meowdels/licences/SCOWL.txt` | the licence of each source below, as its project publishes it | copied |
 
 | Source | Where it comes from | Licence |
 |---|---|---|
-| `sources/cmudict.dict` | [cmusphinx/cmudict](https://github.com/cmusphinx/cmudict) at commit `74790861f652b15e4ac49015a90074ad62a27690`, unchanged | BSD-2-Clause, `licences/CMUDict.txt` |
-| `sources/scowl/` | `final/` of [SCOWL 2020.12.07](https://sourceforge.net/projects/wordlist/files/SCOWL/2020.12.07/), the English and American words and contractions up to size 60, unchanged | `licences/SCOWL.txt` |
+| `sources/cmudict.dict` | [cmusphinx/cmudict](https://github.com/cmusphinx/cmudict) at commit `74790861f652b15e4ac49015a90074ad62a27690`, unchanged | BSD-2-Clause, `packages/tts_meowdels/licences/CMUDict.txt` |
+| `sources/scowl/` | `final/` of [SCOWL 2020.12.07](https://sourceforge.net/projects/wordlist/files/SCOWL/2020.12.07/), the English and American words and contractions up to size 60, unchanged | `packages/tts_meowdels/licences/SCOWL.txt` |
 
 Nothing here is the output of espeak-ng, and nothing may be: it is GPL, and a word list or a model made with it may be too. That rules out the `misaki` dictionaries, sherpa-onnx's `lexicon-en-us.txt` and every model trained on them.
 
