@@ -1,6 +1,6 @@
 # voice-meowdels
 
-**On device speech-to-text that keeps up with Soniox. 336 MB, offline, on phones too.**
+**On device speech-to-text that trails the big closed labs. 336 MB, offline, on phones too.**
 
 Wrong words in 2 hours of European Parliament, in percent:
 
